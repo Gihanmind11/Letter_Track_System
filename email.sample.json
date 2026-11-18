@@ -1,0 +1,13 @@
+{
+  "host": "smtp.gmail.com",
+  "port": 465,
+  "secure": true,
+  "user": "your-address@gmail.com",
+  "pass": "your-app-password",
+  "from": "LetterTrack <your-address@gmail.com>",
+  "dayMax": 400,
+  "_hint": "Copy this file as email.json (same folder as office-server.mjs), fill in ONE sending mailbox, and restart the server. Gmail: enable 2-Step Verification, then create an App Password at myaccount.google.com/apppasswords and use it as 'pass'. Use secure:true with port 465, or secure:false with port 587. If your mail server uses a self-signed certificate, add \"insecure\": true.",
+  "_hint2": "This mailbox is the only one the server sends from; every officer's own address is the destination, never a password. Nobody's personal mailbox is ever stored here. Officers receive one email per notification, and the 'from' address is what lands in their inbox.",
+  "_hint3": "Where an officer's address comes from: their own profile on the My profile page, or Admin 1 filling it in under Members > Email addresses. Notices addressed to someone with no saved address are parked, not failed, and go out by themselves as soon as the address is added.",
+  "_hint4": "dayMax is the ceiling on emails sent per day (default 400, and Gmail cuts a free account near 500 recipients). At most 4 messages go out per delivery pass, so a backlog drains over several minutes instead of all at once. Nothing written before the server was restarted with this file in place is ever emailed - switching email on does not replay the register's history."
+}

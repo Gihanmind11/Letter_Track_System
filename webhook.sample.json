@@ -1,0 +1,6 @@
+{
+  "url": "https://hooks.example.com/lettertrack",
+  "secret": "",
+  "events": false,
+  "_hint": "Copy this file as webhook.json (same folder as office-server.mjs), put your webhook address in 'url', then restart the server. From then on every notification the office server stores is also POSTed there as JSON, so the message that appears in the app leaves to your messenger channel too. The body is: {to, subject, body, text, at, source:'LetterTrack', letter} and 'event':'notification' when events is true. 'text' is the whole message as plain readable lines. 'secret' is optional; when filled it is sent as the header 'Authorization: Bearer <secret>'. Retries stop after 5 failed attempts and the reason shows in the app. Microsoft Teams connectors, Slack incoming webhooks and most automation relays (n8n, Make, Zapier, Power Automate) accept this JSON directly. Telegram's bot API needs a chat_id field: add it to this file as \"chat_id\":\"123456789\" only if your relay reads it, otherwise point the url at a small relay that reshapes the JSON. Delete or rename webhook.json and messenger delivery switches itself off; nothing else changes. Never commit webhook.json: it holds a live address and possibly a secret."
+}

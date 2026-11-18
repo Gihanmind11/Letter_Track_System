@@ -1,0 +1,12 @@
+{
+  "name": "letter-progress-tracker",
+  "version": "1.0.0",
+  "description": "Letter Progress Tracker - letter lifecycle management for a department (Account, Exam, Institution sections)",
+  "private": true,
+  "scripts": {
+    "start": "node server-watchdog.mjs",
+    "dev": "node office-server.mjs",
+    "selftest": "node dev/selftest.mjs",
+    "preview": "node dev/static-preview-5173.js"
+  }
+}

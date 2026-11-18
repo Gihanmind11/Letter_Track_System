@@ -1,0 +1,4 @@
+{
+  "copyTo": "D:/LetterTrack backups",
+  "_hint": "Copy this file as backup.json (same folder as office-server.mjs) and restart the server. From then on every automatic backup the server makes in .backups/auto is copied to this folder too, so a wiped or corrupted C: partition no longer takes the register and its backups with it. Forward slashes are fine in Windows paths, and a network address works as well: \"copyTo\": \"\\\\\\\\other-pc\\\\share\\\\lettertrack\". The folder is created for you if it is missing. A target that cannot be written (a USB stick unplugged, a sleeping network share) does not stop anything: the local backup still happens and the health page http://localhost:5174/status shows the reason in amber under 'Backup mirror'. To move the mirror to a USB pen or another PC later, change only the copyTo line and restart. Never point this at the folder that already holds .backups/auto."
+}

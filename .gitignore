@@ -1,0 +1,25 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Logs and temp files
+*.log
+.backups/
+server-state.json
+backup.json
+index.html.bak-*
+supabase/.temp/
+
+# Live data and credentials — contain password hashes, session tokens and secrets
+lettertrack-data*.json
+webhook.json
+email.json
+uploads/
+.archive/
+supabase-config.js.bak-*
+# Generated plaintext credential exports
+member-accounts.csv
+member-accounts.pdf
+dev/members-batch.json
+lt-pw-reset.json
