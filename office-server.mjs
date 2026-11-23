@@ -600,6 +600,25 @@ setInterval(() => { deliver().catch(() => {}); }, 8000);
 setTimeout(() => { try { pruneOld(); } catch (e) { console.log('WARNING: retention pass failed: ' + e.message); } }, 8000);
 setInterval(() => { try { pruneOld(); } catch (e) { console.log('WARNING: retention pass failed: ' + e.message); } }, 3600000);
 
+// Expired session rows are retired here — at boot and then every 15 minutes —
+// instead of on every sign-in. The sign-in path is now leaner, and everything
+// that reads the table (sessionOf(), streamIdentity(), statusData) already
+// treats an expired row as invalid, so deleting slightly late changes nothing
+// for anyone.
+function purgeSessions() {
+  const now = Date.now();
+  const before = (store.sessions || []).length;
+  store.sessions = (store.sessions || []).filter((r) => {
+    const exp = Date.parse(r && r.expires_at || '');
+    return !Number.isFinite(exp) || exp > now;
+  });
+  const gone = before - store.sessions.length;
+  if (gone) { saveSoon(); bump('session purge'); }
+  return gone;
+}
+purgeSessions();
+setInterval(purgeSessions, 15 * 60 * 1000);
+
 
 class Builder {
   constructor(rows, pk, tname) { this.rows = rows; this.pk = pk; this.tname = tname; this.ops = []; this.orders = []; this.cols = []; }

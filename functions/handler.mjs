@@ -325,16 +325,19 @@ async function login(body, request, supabase) {
   if (cool) delete a.cool;
   const token = crypto.randomUUID();
   await dbCall(supabase.from("sessions").insert({ token, u, dev: dev.slice(0, 80), created_at: iso(now), expires_at: iso(now + SESSION_MS) }));
-  try { await supabase.from("sessions").delete().lt("expires_at", iso(now)); } catch { /* best effort */ }
+  // Expired session rows are retired by the office server on its own clock, so a
+  // login no longer pays for a hygiene delete on the sessions table.
   a.prev = a.last || null;
   a.last = now;
   a.hist.push({ at: now, ok: true, m: a.tfa ? "Password + 2FA" : "Password", d: dev });
   if (a.hist.length > 20) a.hist.shift();
   acc[u] = a;
   await saveAcc(supabase, acc, u);
-  const users = await dbCall(supabase.from("users").select("u,name").order("u"));
+  // The client learns the office user list from the snapshot that follows every
+  // successful login, so the login response itself no longer carries it: one
+  // users-table read per sign-in disappears.
   await appendSys(supabase, "Logged in (" + (a.tfa ? "Password + 2FA" : "Password") + ")", ur.name);
-  return json({ ok: true, token, u, name: ur.name, acc: a, users, t: now, mustChange: !!a.pw_tmp });
+  return json({ ok: true, token, u, name: ur.name, acc: a, t: now, mustChange: !!a.pw_tmp });
 }
 
 async function snapshot(request, supabase) {

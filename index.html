@@ -87,8 +87,8 @@ dialog::backdrop{background:rgba(8,13,28,.6)}
 .tl li{position:relative;padding:0 0 14px 14px}
 .tl li::before{content:"";position:absolute;left:-25px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--c,var(--mute))}
 .tl .s{--c:var(--brand)}.tl .e{--c:var(--ok)}.tl small{display:block;color:var(--mute)}
-// The alert line inside a letter: quiet when everything is read, the only coloured thing on the
-// screen when something on this letter is still waiting for the officer.
+/* The alert line inside a letter: quiet when everything is read, the only coloured thing on the
+   screen when something on this letter is still waiting for the officer. */
 .valert{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;margin:0 0 12px;padding:9px 13px;
   border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--brand) 5%,var(--card));
   font:inherit;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
@@ -346,7 +346,7 @@ a.btn{text-decoration:none;display:inline-block}
 #dNew .dh .btn{align-self:flex-start}
 .pfx{display:flex;align-items:stretch}.pfx span{display:flex;align-items:center;padding:0 10px;background:var(--soft);border:1px solid var(--line);border-right:0;border-radius:8px 0 0 8px;color:var(--mute);font-weight:700;white-space:nowrap}.pfx input{border-radius:0 8px 8px 0}
 .chipw{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.chipw .pchip{display:inline-flex;align-items:center;gap:6px}.chipw button{background:none;border:0;color:var(--bad);cursor:pointer;font-weight:800;padding:0 2px}
-.nhs{padding-left:.8em;border-left:.28em solid #ffd45a;font:800 clamp(17px,2.6vw,22px)/1.45 "Noto Sans Sinhala","Iskoola Pota","Nirmala UI","Sinhala MN",sans-serif;color:#0b1b3a;letter-spacing:.2px;text-shadow:0 1px 0 rgba(255,255,255,.5)}#pContact .pchip{padding:7px 14px}
+.nhs{padding-left:.8em;border-left:.28em solid #ffd45a;font:800 clamp(17px,2.6vw,22px)/1.45 "Noto Sans Sinhala","Iskoola Pota","Nirmala UI","Sinhala MN",sans-serif;color:var(--ink);letter-spacing:.2px;text-shadow:none}#pContact .pchip{padding:7px 14px}
 .badges{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .bdg{border:1px dashed var(--line);border-radius:12px;padding:10px 12px;opacity:.62}.bdg b{display:block;font-size:13.5px}.bdg small{color:var(--mute);font-size:12px}
 .bdg.on{border:1px solid #e9c24a;background:linear-gradient(135deg,rgba(255,224,138,.38),rgba(255,224,138,.08));opacity:1}
@@ -1068,13 +1068,18 @@ function renderDash(){
   var ch=$("cols").clientHeight,bh=Math.max(110,Math.min(300,(ch>120?ch:212)-60));
   $("cols").innerHTML=days.map(function(d,i){var dt=new Date(d.a);
     return '<div class="col'+(d.c?'':' z')+(i==13?' t':'')+'" title="'+d.c+' updates on '+dt.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+'"><u>'+d.c+'</u><i style="height:'+Math.round(d.c/mx*bh)+'px"></i><span>'+dt.getDate()+'</span></div>'}).join("");
+  // The three sections are counted once here: the donut and the legend each
+  // re-filter the whole letter list, and the Stats page reads the same counts
+  // again — every repeat is work for the office PC on every background sync.
+  var secN={},secD={};
+  src.forEach(function(l){var s=l.section;secN[s]=(secN[s]||0)+1;if(!isOpen(l))secD[s]=(secD[s]||0)+1});
   // donut
   var C=2*Math.PI*54,off=0,seg="";
-  SECS.forEach(function(s){var c=src.filter(function(l){return l.section==s}).length,len=tot?c/tot*C:0;
+  SECS.forEach(function(s){var c=secN[s]||0,len=tot?c/tot*C:0;
     seg+='<circle class="c-'+s+'" cx="70" cy="70" r="54" fill="none" stroke-width="16" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'"/>';off+=len});
   $("donut").innerHTML='<svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="54" fill="none" stroke="var(--line)" stroke-width="16"/>'+seg+'</svg><div><b>'+tot+'</b><small>letters</small></div>';
-  $("leg").innerHTML=SECS.map(function(s){var a=src.filter(function(l){return l.section==s}),d=a.filter(function(l){return!isOpen(l)}).length;
-    return '<div class="'+s+'"><p><span><span class="dot"></span>'+s+'</span><span>'+a.length+'</span></p><div class="meter"><i style="width:'+(a.length?d/a.length*100:0)+'%"></i></div><small>'+d+' completed, '+(a.length-d)+' open</small></div>'}).join("");
+  $("leg").innerHTML=SECS.map(function(s){var a=secN[s]||0,d=secD[s]||0;
+    return '<div class="'+s+'"><p><span><span class="dot"></span>'+s+'</span><span>'+a+'</span></p><div class="meter"><i style="width:'+(a?d/a*100:0)+'%"></i></div><small>'+d+' completed, '+(a-d)+' open</small></div>'}).join("");
   // attention
   var w=open.slice().sort(function(a,b){return a.start-b.start}).slice(0,5);
   $("att").innerHTML=w.length?w.map(function(l){var d=Math.floor((n-l.start)/D);
@@ -1106,8 +1111,8 @@ function renderList(){
 // coercion covers both server ISO strings and locally queued numeric timestamps.
 function renderAudit(){$("sRows").innerHTML=SYS.slice().sort(function(x,y){return new Date(y.at)-new Date(x.at)}).slice(0,100).map(function(a){return'<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.by)+'</td><td>'+esc(a.t)+'</td></tr>'}).join("")||'<tr><td colspan="3" class="empty">No system activity yet.</td></tr>';
   $("aRows").innerHTML=audit.slice().sort(function(x,y){return new Date(y.at)-new Date(x.at)}).slice(0,150).map(function(a){return '<tr><td>'+fmt(a.at)+'</td><td>'+esc(a.by)+'</td><td><b>'+esc(a.ref)+'</b></td><td>'+esc(a.t)+'</td></tr>'}).join("")||'<tr><td colspan="4" class="empty">No actions logged yet.</td></tr>'}
-function renderNotes(){$("nCnt").textContent=outbox.filter(function(o){return o.to==me()&&!o.read}).length||"";
-  $("nRows").innerHTML=outbox.slice().sort(function(x,y){return new Date(y.at)-new Date(x.at)}).map(function(o){return'<tr'+(o.lid?' data-open="'+o.id+'" style="cursor:pointer" title="Open letter"':'')+'><td>'+fmt(o.at)+'</td><td>'+esc(o.to)+(o.to==me()?' (you)':'')+'</td><td><b>'+esc(o.sub)+'</b><br><span style="color:var(--mute);white-space:pre-line">'+esc(o.body)+'</span></td><td style="white-space:nowrap">'+(MAILEN?(o.sent?'<span style="color:var(--ok)">Emailed ✓</span>':(o.attempts>=5?'<span style="color:var(--bad)" title="'+esc(o.sentErr||'')+'">Email failed</span>':'<span style="color:var(--mute)">Email queued…</span>')):'<button class="btn ghost" data-mail="'+o.id+'" type="button">'+(o.sent?'Email again':'Send email')+'</button>')+(SRV.hook?' '+(o.pushed?(o.pushSkip?'<span style="color:var(--mute)" title="Queued '+esc(o.pushSkip)+'">Messenger skipped</span>':'<span style="color:var(--ok)">Messenger \u2713</span>'):(o.pAttempts>=5?'<span style="color:var(--bad)" title="'+esc(o.pushErr||'')+'">Messenger failed</span>':'<span style="color:var(--mute)">Messenger queued\u2026</span>')):'')+' '+(o.to==me()&&!o.read?'<button class="btn ghost" data-read="'+o.id+'" type="button">Mark read</button>':'')+'</td></tr>'}).join("")||'<tr><td colspan="4" class="empty">No notifications yet.</td></tr>'}
+function renderNotesBadge(){$("nCnt").textContent=outbox.filter(function(o){return o.to==me()&&!o.read}).length||""}
+function renderNotes(){$("nRows").innerHTML=outbox.slice().sort(function(x,y){return new Date(y.at)-new Date(x.at)}).map(function(o){return'<tr'+(o.lid?' data-open="'+o.id+'" style="cursor:pointer" title="Open letter"':'')+'><td>'+fmt(o.at)+'</td><td>'+esc(o.to)+(o.to==me()?' (you)':'')+'</td><td><b>'+esc(o.sub)+'</b><br><span style="color:var(--mute);white-space:pre-line">'+esc(o.body)+'</span></td><td style="white-space:nowrap">'+(MAILEN?(o.sent?'<span style="color:var(--ok)">Emailed ✓</span>':(o.attempts>=5?'<span style="color:var(--bad)" title="'+esc(o.sentErr||'')+'">Email failed</span>':'<span style="color:var(--mute)">Email queued…</span>')):'<button class="btn ghost" data-mail="'+o.id+'" type="button">'+(o.sent?'Email again':'Send email')+'</button>')+(SRV.hook?' '+(o.pushed?(o.pushSkip?'<span style="color:var(--mute)" title="Queued '+esc(o.pushSkip)+'">Messenger skipped</span>':'<span style="color:var(--ok)">Messenger \u2713</span>'):(o.pAttempts>=5?'<span style="color:var(--bad)" title="'+esc(o.pushErr||'')+'">Messenger failed</span>':'<span style="color:var(--mute)">Messenger queued\u2026</span>')):'')+' '+(o.to==me()&&!o.read?'<button class="btn ghost" data-read="'+o.id+'" type="button">Mark read</button>':'')+'</td></tr>'}).join("")||'<tr><td colspan="4" class="empty">No notifications yet.</td></tr>'}
 function renderStats(){
   // Local shadow: every panel on this page is computed from the filtered set,
   // so the range and section controls drive the whole analytics view.
@@ -1122,9 +1127,32 @@ function renderStats(){
   $("stats").innerHTML='<div class="panel kpis"><div class="kpi"><span>On-time closing rate</span><b>'+(cl.length?pc(onT(data)):"—")+'</b><em style="color:var(--mute)">closed on or before due date</em></div><div class="kpi"><span>Average days to close</span><b>'+(cl.length?f1(avg(cl)):"—")+'</b><em style="color:var(--mute)">start to end</em></div><div class="kpi"><span>Overdue now</span><b>'+data.filter(function(l){return isOpen(l)&&n>dueOf(l)}).length+'</b><em style="color:var(--mute)">open past due date</em></div><div class="kpi"><span>Awaiting approval</span><b>'+data.filter(function(l){return l.appr=="Pending"}).length+'</b><em style="color:var(--mute)">pending decisions</em></div></div>'+
    '<div class="g22"><div class="panel"><h2>Average days to close, by section</h2>'+bars(SECS.map(function(x){return[x,avg(cl.filter(function(l){return l.section==x}))]}),f1)+'</div><div class="panel"><h2>Average days to close, by staff member</h2>'+bars(ADMINS.map(function(x){return[x,avg(cl.filter(function(l){return l.admin==x}))]}),f1)+'</div></div>'+
    '<div class="g22"><div class="panel"><h2>On-time closing rate, by staff member</h2>'+bars(ADMINS.map(function(x){return[x,onT(data.filter(function(l){return l.admin==x}))]}),pc,100)+'</div><div class="panel"><h2>Opened (blue) and closed (green), last 6 months</h2><div class="cols">'+mo.map(function(x){return'<div class="col"><div style="display:flex;gap:3px;align-items:flex-end"><i title="'+x.c+' opened" style="width:14px;height:'+Math.round(x.c/mx*115)+'px"></i><i title="'+x.x+' closed" style="width:14px;background:var(--ok);height:'+Math.round(x.x/mx*115)+'px"></i></div><span>'+x.m+'</span></div>'}).join("")+'</div></div></div>'}
-function render(){sweep();renderDash();renderList();renderAudit();renderNotes();renderStats();renderProf();renderMem();if(!$("vProf").hidden)drawAcct()}
-function show(v){view=v;$("vDash").hidden=v!="Dash";$("vList").hidden=v!="List";$("vAudit").hidden=v!="Audit";$("vStats").hidden=v!="Stats";$("vNotes").hidden=v!="Notes";$("vTeam").hidden=v!="Team";$("vMem").hidden=v!="Mem";$("vProf").hidden=v!="Prof";if(v=="Prof"){fillProf();drawAcct()}if(v=="Mem"){renderMem();drawPerm();fillResp((pr(me())||{}).resp||"")}if(v=="Notes"){renderNotes()}$("ttl").textContent=(T9[LANG]||T9.en)[v];
-  document.querySelectorAll(".nav").forEach(function(b){b.classList.toggle("on",b.dataset.v==v)})}
+// Pages are drawn when they become active. render() now draws only the
+// current page: the office PC re-runs it on every background sync (the poll
+// below) and used to re-draw eight pages every time, seven of them showing
+// nothing while the office works elsewhere. Switching to a page draws it in
+// show(), so every page is fresh the moment it appears.
+function renderActive(v){
+  if(v=="Prof"){renderProf();drawAcct()}
+  else if(v=="Team")drawTeam();
+  else if(v=="Mem")renderMem();
+  else if(v=="Notes")renderNotes();
+  else if(v=="Audit")renderAudit();
+  else if(v=="Stats")renderStats();
+  else if(v=="List")renderList();
+  else renderDash();
+}
+function render(){sweep();renderActive(view);if(view!="Notes")renderNotesBadge()}
+function show(v){
+  var same=view==v;
+  view=v;
+  $("vDash").hidden=v!="Dash";$("vList").hidden=v!="List";$("vAudit").hidden=v!="Audit";$("vStats").hidden=v!="Stats";$("vNotes").hidden=v!="Notes";$("vTeam").hidden=v!="Team";$("vMem").hidden=v!="Mem";$("vProf").hidden=v!="Prof";
+  if(v=="Prof"&&!same)fillProf();
+  if(v=="Mem"&&!same){drawPerm();fillResp((pr(me())||{}).resp||"")}
+  if(!same)renderActive(v);
+  $("ttl").textContent=(T9[LANG]||T9.en)[v];
+  document.querySelectorAll(".nav").forEach(function(b){b.classList.toggle("on",b.dataset.v==v)})
+}
 
 function openView(id){
   cur=data.filter(function(l){return l.id==id})[0];if(!cur)return;
@@ -1179,7 +1207,9 @@ document.addEventListener("click",function(e){var t=e.target;
     var bl=(typeof data!="undefined"?data:[]).filter(function(x){return String(x.id)==String(ab.dataset.al)})[0];
     if(NC&&NC.focus)NC.focus(ab.dataset.al,bl?String(bl.subject||bl.ref||""):"");else navTo("Notes");return}
   var r=t.closest("tr.row,.item");if(r)openView(r.dataset.id)});
-["q","fs","ft"].forEach(function(i){$(i).addEventListener("input",renderList)});
+var LRDB=null;
+function renderListSoon(){clearTimeout(LRDB);LRDB=setTimeout(function(){LRDB=null;renderList()},120)}
+["q","fs","ft"].forEach(function(i){$(i).addEventListener("input",renderListSoon)});
 function route(){var x=$("nSec").value;$("nAdm").value=ROUTE[x];$("nHint").style.color="";$("nHint").textContent="Auto-routed to "+ROUTE[x]+" ("+x+" department). You can change it."}
 $("nSub").addEventListener("input",function(){for(var x in KW)if(KW[x].test(this.value)){$("nSec").value=x;route();break}});
 $("nSec").addEventListener("change",route);
@@ -1490,8 +1520,7 @@ function renderProf(){applyCover();var m=me(),p=pr(m),n=Date.now(),mine=data.fil
   $("pAv").innerHTML=avatar(m,96);$("pName").textContent=disp(m);$("pDes").textContent=p.desig||"Add your designation";$("pUser").textContent=USER?"Username: "+USER.u:m;
   $("pSec").textContent=respOf(m);
   if(NORECV[m]){$("pStats").style.display="none";$("pStats").innerHTML=""}else{$("pStats").style.display="";$("pStats").innerHTML=[["Open letters",mine.length-cl.length],["Closed",cl.length],["Overdue",od],["Avg days to close",avg]].map(function(x){return'<div class="kpi"><b>'+x[1]+'</b><span>'+x[0]+'</span></div>'}).join("")}
-  $("pAct").innerHTML=audit.filter(function(a){return a.by==m&&a.t!="Viewed"}).slice(-8).reverse().map(function(a){return'<li>'+fmt(a.at)+' · '+esc(a.ref)+' · '+esc(a.t)+'</li>'}).join("")||"<li>No activity yet</li>";
-  drawTeam()}
+  $("pAct").innerHTML=audit.filter(function(a){return a.by==m&&a.t!="Viewed"}).slice(-8).reverse().map(function(a){return'<li>'+fmt(a.at)+' · '+esc(a.ref)+' · '+esc(a.t)+'</li>'}).join("")||"<li>No activity yet</li>";}
 // Staff Members directory. One computed row per account, then filtered, sorted and
 // rendered either as cards or as a table. The toolbar lives outside #pDir on purpose:
 // render() re-runs on every background sync, and re-drawing the grid must never replace
