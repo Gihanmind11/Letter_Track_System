@@ -64,6 +64,12 @@ h2{margin:0 0 14px;font-size:15px;font-weight:700}
 .late{color:var(--bad);font-weight:700;white-space:nowrap}.wait{color:var(--mute);white-space:nowrap}
 .feed{display:grid;gap:12px}.feed div{display:flex;gap:10px}.feed .dot{margin-top:7px;flex:none}
 .feed small{display:block;color:var(--mute)}
+#aiMessages{display:grid;gap:12px;max-height:min(58vh,620px);min-height:260px;overflow:auto;padding:14px;background:var(--soft);border:1px solid var(--line);border-radius:10px}
+.ai-msg{max-width:min(760px,92%);padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);justify-self:start}
+.ai-msg.user{justify-self:end;background:color-mix(in srgb,var(--brand) 9%,var(--card))}
+.ai-msg b{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
+.ai-msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#aiInput{min-height:74px;resize:vertical}
 .bar2{display:grid;gap:14px}.bar2 p{margin:0;display:flex;justify-content:space-between;font-weight:600}
 .bar2 .meter{height:8px;--c:var(--brand)}
 .empty{color:var(--mute);padding:6px 0}
@@ -458,6 +464,7 @@ a.btn{text-decoration:none;display:inline-block}
   <button class="nav on" data-v="Dash">Dashboard</button>
   <button class="nav" data-v="List">All letters</button>
   <button class="nav" data-v="Stats">Analytics</button>
+  <button class="nav" data-v="Chat">AI assistant</button>
   <button class="nav" data-v="Notes">Notifications <span id="nCnt"></span></button>
   <button class="nav" data-v="Audit">Audit log</button>
   <button class="nav" data-v="Team">Staff Members</button>
@@ -494,6 +501,22 @@ a.btn{text-decoration:none;display:inline-block}
       <tbody id="rows"></tbody></table><div class="empty" id="empty" hidden style="padding:20px">No letters match. Change the filters or add a new letter.</div><div class="pager" id="listPager"></div></div>
   </section>
 <section id="vStats" hidden><div id="stats"></div></section>
+<section id="vChat" hidden>
+  <div class="panel">
+    <h2>AI assistant · Gemini</h2>
+    <p id="aiSetup" class="sub" role="status" style="margin:0 0 12px">Checking Gemini configuration…</p>
+    <div id="aiMessages" role="log" aria-live="polite" aria-relevant="additions"></div>
+    <form id="aiForm" style="margin-top:12px">
+      <label for="aiInput">Message</label>
+      <textarea id="aiInput" maxlength="2000" placeholder="Ask a general question…"></textarea>
+      <div class="row2" style="justify-content:flex-end">
+        <button class="btn ghost" id="aiClear" type="button">Clear chat</button>
+        <button class="btn" id="aiSend" type="submit">Send</button>
+      </div>
+    </form>
+    <small style="display:block;color:var(--mute);margin-top:8px">General assistant only; it cannot access LetterTrack records. Your message and recent chat context are sent to Google Gemini. Google may use free-tier content to improve its products. Do not enter confidential or personal information. Free-tier quotas and availability are controlled by Google.</small>
+  </div>
+</section>
 <section id="vNotes" hidden><div class="panel" style="margin-bottom:16px"><h2>Live delivery</h2><div class="rtgrid"><div class="rtcell" id="rtS"><span class="rtk">Realtime</span><b id="rtSv">Checking&hellip;</b><small id="rtSx"></small></div><div class="rtcell" id="rtM"><span class="rtk">Email</span><b id="rtMv">Off</b><small id="rtMx"></small></div><div class="rtcell" id="rtH"><span class="rtk">Messenger webhook</span><b id="rtHv">Off</b><small id="rtHx"></small></div><div class="rtcell" id="rtD"><span class="rtk">My arrival alerts</span><div class="row2" style="margin:6px 0 0;gap:8px"><button class="btn ghost" id="deskBtn" type="button">Desktop alerts</button><label class="rtchk"><input id="sndTog" type="checkbox">Chime</label></div><small id="rtDx"></small></div></div></div><div class="panel scroll"><table><thead><tr><th>Time</th><th>To</th><th>Message</th><th></th></tr></thead><tbody id="nRows"></tbody></table></div></section>
 <section id="vTeam" hidden>
  <div class="panel"><h2>Staff Members<div class="tmseg" role="group" aria-label="Directory layout"><button id="tmCards" class="on" type="button" aria-pressed="true">Cards</button><button id="tmTable" type="button" aria-pressed="false">Table</button></div><span id="tmCount"></span></h2>
@@ -726,7 +749,7 @@ var B3={r:null,s:null,c:null,raf:0,on:false,mx:0,my:0,items:[],pts:null,last:0};
 var PL=[["users","User management"],["letters","Letter management"],["analytics","Analytics access"],["alerts","Escalation and alert management"],["reports","Reports and export"],["settings","System settings"],["backup","Backup and restore"],["sign","Sign and approve letters"],["delete","Delete letters"]];
 var DP=[["chart","Activity chart"],["donut","Section chart"],["esc","Escalations panel"],["att","Waiting the longest"],["feed","Recent activity"],["load","Staff workload"],["banner","Photo banner"]];
 var NP=[["assign","Letter assigned or reassigned"],["approval","Approval requests and decisions"],["overdue","Overdue and due-soon letters"],["security","Security alerts"]];
-var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
+var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Chat:"AI assistant",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Chat:"AI සහායක",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
 var ROUTE={"ගිණුම්":"Admin 4","විභාග":"Admin 3","ආයතන":"Admin 2"},KW={"ගිණුම්":/fee|refund|salary|payment|fund|bill/i,"විභාග":/exam|result|hall|marks|timetable/i,"ආයතන":/board|mou|visit|meeting|partner/i};
 var ADMINS=["Admin 1","Admin 2","Admin 3","Admin 4","Admin 5","Admin 6","Admin 7","Admin 8","Admin 9"],NORECV={"Admin 1":1},SECS=["ගිණුම්","විභාග","ආයතන"],PRE={"ගිණුම්":"ACC","විභාග":"EXM","ආයතන":"INS"};
 function $(i){return document.getElementById(i)}
@@ -1136,6 +1159,7 @@ function renderActive(v){
   if(v=="Prof"){renderProf();drawAcct()}
   else if(v=="Team")drawTeam();
   else if(v=="Mem")renderMem();
+  else if(v=="Chat")renderChat();
   else if(v=="Notes")renderNotes();
   else if(v=="Audit")renderAudit();
   else if(v=="Stats")renderStats();
@@ -1143,10 +1167,58 @@ function renderActive(v){
   else renderDash();
 }
 function render(){sweep();renderActive(view);if(view!="Notes")renderNotesBadge()}
+var AI_HISTORY=[],AI_BUSY=false,AI_CHECKED=false,AI_GENERATION=0;
+function aiMessage(role,text){
+  var box=document.createElement("div");box.className="ai-msg"+(role=="user"?" user":"");
+  var who=document.createElement("b");who.textContent=role=="user"?"You":"Gemini";
+  var body=document.createElement("p");body.textContent=text;
+  box.appendChild(who);box.appendChild(body);$("aiMessages").appendChild(box);$("aiMessages").scrollTop=$("aiMessages").scrollHeight;
+}
+function aiWelcome(){
+  $("aiMessages").textContent="";
+  aiMessage("model","Hello! I can help with general questions in English or Sinhala. I cannot access LetterTrack records.");
+}
+function renderChat(){
+  if(!AI_HISTORY.length&&!$("aiMessages").childNodes.length)aiWelcome();
+  if(AI_CHECKED)return;
+  AI_CHECKED=true;
+  if(REMOTE){$("aiSetup").textContent="Gemini chat is available on the local office server, not the Supabase deployment.";return}
+  $("aiSetup").textContent="Checking Gemini configuration…";
+  api("/ai/status").then(function(r){return r.json().then(function(j){return{r:r,j:j}})}).then(function(o){
+    if(!o.r.ok)throw new Error(o.j.error||"status_failed");
+    $("aiSetup").textContent=o.j.configured?"Gemini is ready. Free-tier limits apply.":"Gemini is not configured. Add your Google AI Studio API key to gemini.json on the server, then restart it.";
+  }).catch(function(){$("aiSetup").textContent="Could not check Gemini. Confirm you are signed in and connected to the office server."});
+}
+function aiFailure(error){
+  if(error=="ai_not_configured")return"Gemini is not configured. Add your Google AI Studio API key to gemini.json on the server, then restart it.";
+  if(error=="ai_rate_limited")return"Chat rate limit reached. Wait a minute before trying again.";
+  if(error=="ai_provider_limited")return"Gemini free-tier quota is temporarily exhausted. Please wait and try again later.";
+  return"Gemini could not respond. Check the server connection and API key, then try again.";
+}
+function sendAi(e){
+  e.preventDefault();var message=$("aiInput").value.trim();
+  if(!message||AI_BUSY)return;
+  if(REMOTE){$("aiSetup").textContent="Gemini chat is available on the local office server only.";return}
+  var generation=AI_GENERATION;
+  AI_BUSY=true;$("aiSend").disabled=true;$("aiInput").value="";
+  aiMessage("user",message);AI_HISTORY.push({role:"user",text:message});
+  var history=AI_HISTORY.slice(0,-1).slice(-10);
+  api("/ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:message,history:history})})
+    .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
+    .then(function(o){
+      if(generation!==AI_GENERATION)return;
+      if(!o.r.ok)throw new Error(o.j.error||"ai_unavailable");
+      AI_HISTORY.push({role:"model",text:o.j.answer});if(AI_HISTORY.length>12)AI_HISTORY=AI_HISTORY.slice(-12);
+      aiMessage("model",o.j.answer);
+    }).catch(function(error){if(generation===AI_GENERATION)aiMessage("model",aiFailure(error.message));})
+    .finally(function(){if(generation===AI_GENERATION){AI_BUSY=false;$("aiSend").disabled=false;$("aiInput").focus()}});
+}
+$("aiForm").addEventListener("submit",sendAi);
+$("aiClear").addEventListener("click",function(){AI_GENERATION++;AI_BUSY=false;$("aiSend").disabled=false;AI_HISTORY=[];aiWelcome();$("aiInput").focus()});
 function show(v){
   var same=view==v;
   view=v;
-  $("vDash").hidden=v!="Dash";$("vList").hidden=v!="List";$("vAudit").hidden=v!="Audit";$("vStats").hidden=v!="Stats";$("vNotes").hidden=v!="Notes";$("vTeam").hidden=v!="Team";$("vMem").hidden=v!="Mem";$("vProf").hidden=v!="Prof";
+  $("vDash").hidden=v!="Dash";$("vList").hidden=v!="List";$("vAudit").hidden=v!="Audit";$("vStats").hidden=v!="Stats";$("vChat").hidden=v!="Chat";$("vNotes").hidden=v!="Notes";$("vTeam").hidden=v!="Team";$("vMem").hidden=v!="Mem";$("vProf").hidden=v!="Prof";
   if(v=="Prof"&&!same)fillProf();
   if(v=="Mem"&&!same){drawPerm();fillResp((pr(me())||{}).resp||"")}
   if(!same)renderActive(v);
@@ -1386,7 +1458,7 @@ function apiLogin(un,pw,code,opt){
     enter(u);startPoll();fetchSnap().then(function(j){if(j&&j.ok)applySnap(j)});pushSoon()}).catch(function(){
     if(opt.allowLocalFallback&&opt.localLogin){opt.localLogin();return}
     err("Cannot reach the shared server. Check your connection and try again.")})}
-$("out").onclick=function(){endSess();USER=null;stopPoll();SNAPBASE=0;esTitle();if(API&&TOK){api("/functions/v1/app?action=logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(function(){})}TOK=null;try{sessionStorage.removeItem("lt_tok")}catch(e){}
+$("out").onclick=function(){AI_GENERATION++;AI_HISTORY=[];AI_BUSY=false;AI_CHECKED=false;$("aiSend").disabled=false;aiWelcome();endSess();USER=null;stopPoll();SNAPBASE=0;esTitle();if(API&&TOK){api("/functions/v1/app?action=logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(function(){})}TOK=null;try{sessionStorage.removeItem("lt_tok")}catch(e){}
   document.querySelectorAll("dialog").forEach(function(d){if(d.open)d.close()});
   $("app").hidden=true;$("login").hidden=false;$("lu").value="";$("lu").focus();startLogin3d()};
 if(!NET)localAutoLogin();

@@ -52,10 +52,19 @@ const H = (extra) => Object.assign({}, SEC, extra || {});
 // as JSON (Telegram bot, MS Teams connector, Slack incoming webhook, a WhatsApp
 // gateway, or your own relay). Copy webhook.sample.json to webhook.json to use it.
 const HOOKFILE = resolve(root, 'webhook.json');
+const GEMINIFILE = resolve(root, 'gemini.json');
 let MAILCFG = null;
 try { const m = JSON.parse(readFileSync(MAILFILE, 'utf8')); if (m && m.host && m.user) MAILCFG = m; } catch {}
 let HOOKCFG = null;
 try { const h = JSON.parse(readFileSync(HOOKFILE, 'utf8')); if (h && /^https?:\/\/\S+$/i.test(String(h.url || ''))) HOOKCFG = h; } catch {}
+let GEMINI_KEY = '';
+if (existsSync(GEMINIFILE)) {
+  try {
+    const g = JSON.parse(readFileSync(GEMINIFILE, 'utf8'));
+    if (g && typeof g.apiKey === 'string' && g.apiKey.trim() && g.apiKey.trim().length <= 1024) GEMINI_KEY = g.apiKey.trim();
+    else console.log('WARNING: gemini.json must contain an apiKey string no longer than 1024 characters. Gemini chat is unavailable.');
+  } catch (e) { console.log('WARNING: could not read gemini.json: ' + e.message); }
+}
 
 // Facts the server has to remember across a restart, kept apart from the
 // operator's credential files. Only non-secret bookkeeping goes here: when
@@ -210,6 +219,19 @@ function streamIdentity(token) {
     name: (urow && urow.name) || s.u,
     maySeeAll: s.u === 'admin1' || !!(a && a.perms && a.perms.users),
   };
+}
+const aiRequests = new Map();
+function allowAiRequest(u) {
+  const now = Date.now(), windowMs = 60000, maxRequests = 10;
+  for (const [key, state] of aiRequests) if (now - state.startedAt >= windowMs) aiRequests.delete(key);
+  let state = aiRequests.get(u);
+  if (!state || now - state.startedAt >= windowMs) {
+    state = { startedAt: now, count: 0 };
+    aiRequests.set(u, state);
+  }
+  if (state.count >= maxRequests) return false;
+  state.count++;
+  return true;
 }
 function openStream(incoming, outgoing, id) {
   outgoing.writeHead(200, H({
@@ -1024,6 +1046,66 @@ const server = createServer(async (incoming, outgoing) => {
       const b = Buffer.from(statusHtml(d));
       outgoing.writeHead(200, H({ 'content-type': 'text/html; charset=utf-8', 'content-length': String(b.length), 'cache-control': 'no-store' }));
       return outgoing.end(b);
+    }
+    if (url.pathname === '/ai/status') {
+      if (incoming.method !== 'GET') { outgoing.writeHead(405, H({ allow: 'GET' })); return outgoing.end(); }
+      if (!streamIdentity(headerToken(incoming))) return sendJson(outgoing, 401, { error: 'unauthorized' });
+      return sendJson(outgoing, 200, { ok: true, configured: !!GEMINI_KEY, model: 'gemini-3.5-flash-lite' });
+    }
+    if (url.pathname === '/ai/chat') {
+      if (incoming.method !== 'POST') { outgoing.writeHead(405, H({ allow: 'POST' })); return outgoing.end(); }
+      const identity = streamIdentity(headerToken(incoming));
+      if (!identity) return sendJson(outgoing, 401, { error: 'unauthorized' });
+      if (!GEMINI_KEY) return sendJson(outgoing, 503, { error: 'ai_not_configured' });
+      if (Number(incoming.headers['content-length'] || 0) > 20000) return sendJson(outgoing, 413, { error: 'too_large' });
+      const body = await readCapped(incoming, 20000);
+      if (body === null) return sendJson(outgoing, 413, { error: 'too_large' });
+      let payload;
+      try { payload = JSON.parse(body.toString('utf8')); }
+      catch { return sendJson(outgoing, 400, { error: 'invalid_json' }); }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return sendJson(outgoing, 400, { error: 'invalid_json' });
+      const message = typeof payload.message === 'string' ? payload.message.trim() : '';
+      if (!message || message.length > 2000) return sendJson(outgoing, 400, { error: 'invalid_message' });
+      const history = payload.history;
+      if (history !== undefined && (!Array.isArray(history) || history.length > 10 ||
+        history.some((item) => !item || !['user', 'model'].includes(item.role) ||
+          typeof item.text !== 'string' || !item.text.trim() || item.text.length > 2000))) {
+        return sendJson(outgoing, 400, { error: 'invalid_history' });
+      }
+      if (!allowAiRequest(identity.u)) return sendJson(outgoing, 429, { error: 'ai_rate_limited' });
+      const contents = (history || []).map((item) => ({ role: item.role, parts: [{ text: item.text }] }));
+      contents.push({ role: 'user', parts: [{ text: message }] });
+      let upstream;
+      try {
+        upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: 'You are a general-purpose assistant available inside LetterTrack. Reply in the language the user uses, including Sinhala when appropriate. Be clear and concise. You are not connected to LetterTrack records or official systems; never claim to have checked private records or invent official facts. Remind the user not to share confidential or personal information.' }] },
+            contents,
+            generationConfig: { maxOutputTokens: 1024 },
+          }),
+          signal: AbortSignal.timeout(30000),
+        });
+      } catch (e) {
+        console.log('Gemini request failed: ' + (e && e.name === 'TimeoutError' ? 'timeout' : 'network error'));
+        return sendJson(outgoing, 502, { error: 'ai_unavailable' });
+      }
+      if (!upstream.ok) {
+        console.log('Gemini returned HTTP ' + upstream.status + '.');
+        return sendJson(outgoing, upstream.status === 429 ? 429 : 502,
+          { error: upstream.status === 429 ? 'ai_provider_limited' : 'ai_unavailable' });
+      }
+      let result;
+      try { result = await upstream.json(); }
+      catch { return sendJson(outgoing, 502, { error: 'ai_bad_response' }); }
+      const parts = result && result.candidates && result.candidates[0] &&
+        result.candidates[0].content && result.candidates[0].content.parts;
+      const answer = Array.isArray(parts)
+        ? parts.map((part) => typeof part.text === 'string' ? part.text : '').join('').trim()
+        : '';
+      if (!answer) return sendJson(outgoing, 502, { error: 'ai_no_response' });
+      return sendJson(outgoing, 200, { ok: true, answer: answer.slice(0, 10000) });
     }
     // Graceful stop, asked for by the watchdog before it would have to kill this
     // process. A kill on Windows leaves no chance to flush the debounced save, so up

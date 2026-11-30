@@ -15,6 +15,7 @@ supabase/.temp/
 lettertrack-data*.json
 webhook.json
 email.json
+gemini.json
 uploads/
 .archive/
 supabase-config.js.bak-*
