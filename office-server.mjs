@@ -2,8 +2,8 @@
 // http://<this-pc-ip>:5174 in their browser. Accounts, passwords and letters
 // are stored centrally in lettertrack-data.json next to this file.
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
-import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, copyFileSync, readdirSync, statSync, unlinkSync, createReadStream } from 'node:fs';
+import { readFile, writeFile, rename, copyFile } from 'node:fs/promises';
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, createReadStream } from 'node:fs';
 import * as fsAll from 'node:fs';
 // statfsSync only exists on Node 18.15+, and a missing named import would stop the
 // whole server from starting, so it is reached through the namespace instead.
@@ -101,7 +101,8 @@ function load() {
 let saveT = null;
 function saveSoon() {
   clearTimeout(saveT);
-  saveT = setTimeout(saveNow, 400);
+  // Coalesce a burst of writes into one flush; the caller never needs the result.
+  saveT = setTimeout(() => { saveT = null; void saveNow(); }, 400);
 }
 // Rotating safety copies. The office lost a datastore once to a bad write, and a
 // hand-made backup only exists when someone remembered to make one, so the server
@@ -110,7 +111,7 @@ function saveSoon() {
 const BKDIR = resolve(root, '.backups', 'auto');
 const BK_EVERY = 15 * 60 * 1000, BK_KEEP = 48, BK_DAYS = 30;
 let lastBk = 0;
-function rotateBackup() {
+async function rotateBackup() {
   const now = Date.now();
   if (now - lastBk < BK_EVERY) return;
   lastBk = now;
@@ -122,7 +123,7 @@ function rotateBackup() {
       + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
     const name = 'lettertrack-' + stamp + '.json';
     const dest = join(BKDIR, name);
-    copyFileSync(DBFILE, dest);
+    await copyFile(DBFILE, dest);
     // Second copy on another drive, when backup.json asks for one. A mirror that
     // cannot be written (network share asleep, USB stick unplugged) is reported on
     // the status page instead of failing silently, which is how offsite copies
@@ -130,7 +131,7 @@ function rotateBackup() {
     if (BKDEST) {
       try {
         mkdirSync(BKDEST, { recursive: true });
-        copyFileSync(dest, join(BKDEST, name));
+        await copyFile(dest, join(BKDEST, name));
         BKMirrorErr = '';
       } catch (e) { BKMirrorErr = e.message; console.log('WARNING: backup mirror failed: ' + e.message); }
     }
@@ -149,20 +150,50 @@ function rotateBackup() {
   } catch (e) { console.log('WARNING: automatic backup failed: ' + e.message); }
 }
 let lastSaved = null;
-// Returns true when the store is safe on disk (or provably unchanged), false on a
-// write failure. The push route uses this so it never answers "saved" after a
-// full disk or a locked file has swallowed the write.
+// Serialise concurrent flushes so two writers never share the same tmp file or
+// race the rename; each caller still gets its own result.
+let saving = Promise.resolve();
+// The full payload, and a comparable form without the volatile timestamp.
+function tablesDoc() {
+  const doc = JSON.stringify({ savedAt: new Date().toISOString(), tables: store });
+  const compare = doc.replace(/"savedAt":"[^"]*",/, '');
+  return { doc, compare };
+}
+// Returns a promise resolving true when the store is safe on disk (or provably
+// unchanged), false on a write failure. The push route awaits this so it never
+// answers "saved" after a full disk or a locked file has swallowed the write.
+// The disk write itself is async, so the event loop is not blocked.
 function saveNow() {
   clearTimeout(saveT); saveT = null;
   const tmp = DBFILE + '.tmp';
-  try {
+  const prev = saving;
+  saving = prev.catch(() => {}).then(async () => {
     // Pushes often resend the same large profile/outbox documents unchanged.
     // Serialising is cheap; rewriting half a megabyte and rotating backups is
     // not. Compare the payload without the timestamp and skip no-op writes.
-    const doc = JSON.stringify({ savedAt: new Date().toISOString(), tables: store });
-    const compare = doc.replace(/"savedAt":"[^"]*",/, '');
+    const { doc, compare } = tablesDoc();
     if (compare === lastSaved) return true;
-    rotateBackup();
+    try {
+      await rotateBackup();
+      await writeFile(tmp, doc);
+      await rename(tmp, DBFILE);
+      lastSaved = compare;
+      return true;
+    } catch (e) {
+      console.log('WARNING: could not save data: ' + e.message);
+      return false;
+    }
+  });
+  return saving;
+}
+// Last-resort synchronous flush for process signal / exit handlers, where an
+// async write cannot be awaited before Node terminates.
+function saveNowSync() {
+  clearTimeout(saveT); saveT = null;
+  const tmp = DBFILE + '.tmp';
+  const { doc, compare } = tablesDoc();
+  if (compare === lastSaved) return true;
+  try {
     writeFileSync(tmp, doc);
     renameSync(tmp, DBFILE);
     lastSaved = compare;
@@ -172,8 +203,8 @@ function saveNow() {
     return false;
   }
 }
-for (const sig of ['SIGINT', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => { if (saveT) saveNow(); process.exit(0); });
-process.on('exit', () => { if (saveT) { try { writeFileSync(DBFILE, JSON.stringify({ savedAt: new Date().toISOString(), tables: store })); } catch {} } });
+for (const sig of ['SIGINT', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => { if (saveT) saveNowSync(); process.exit(0); });
+process.on('exit', () => { if (saveT) { try { clearTimeout(saveT); writeFileSync(DBFILE, JSON.stringify({ savedAt: new Date().toISOString(), tables: store })); } catch {} } });
 
 // ---- realtime hub (Server-Sent Events) ------------------------------------
 // Every signed-in browser keeps one open GET /events connection. When any
@@ -619,8 +650,9 @@ setInterval(() => { deliver().catch(() => {}); }, 8000);
 // first pass is only eight seconds in, because that is also how long a test has to
 // wait to see it, and an office PC that rebooted overnight should not serve a day of
 // unpruned rows first.
-setTimeout(() => { try { pruneOld(); } catch (e) { console.log('WARNING: retention pass failed: ' + e.message); } }, 8000);
-setInterval(() => { try { pruneOld(); } catch (e) { console.log('WARNING: retention pass failed: ' + e.message); } }, 3600000);
+const runPrune = () => { void pruneOld().catch((e) => console.log('WARNING: retention pass failed: ' + e.message)); };
+setTimeout(runPrune, 8000);
+setInterval(runPrune, 3600000);
 
 // Expired session rows are retired here — at boot and then every 15 minutes —
 // instead of on every sign-in. The sign-in path is now leaner, and everything
@@ -761,38 +793,78 @@ async function cachedFile(rel) {
   try { st = statSync(fp); } catch { return null; }
   const key = st.mtimeMs + '|' + st.size;
   const hit = fileCache.get(rel);
-  if (hit && hit.key === key) return hit.buf;
+  if (hit && hit.key === key) return hit;
   const buf = await readFile(fp);
+  // Weak validator from mtime+size; good enough to answer If-None-Match → 304.
+  const etag = 'W/"' + st.size.toString(16) + '-' + Math.floor(st.mtimeMs).toString(16) + '"';
+  const entry = { key, buf, gz: null, etag };
   if (fileCache.size > 24) fileCache.clear();
-  fileCache.set(rel, { key, buf });
-  return buf;
+  fileCache.set(rel, entry);
+  return entry;
 }
 
 // Gzip text responses when the browser accepts it. The page used to ship ~995 KB
 // of HTML (before the artwork was moved to its own files); this makes the first
 // load much cheaper on a busy office LAN. Binary attachments are never compressed.
-function sendStatic(incoming, outgoing, code, buf, type, extra) {
-  const h = H(Object.assign({ 'content-type': type, 'content-length': String(buf.length) }, extra || {}));
+// A cached `src` ({buf,gz,etag}) reuses a precomputed gz buffer and supports
+// conditional revalidation (If-None-Match → 304) so unchanged files aren't resent.
+function sendStatic(incoming, outgoing, code, src, type, extra) {
+  const buf = Buffer.isBuffer(src) ? src : (src && src.buf) || Buffer.alloc(0);
+  const gzCached = (src && src.gz) || null;
+  const etag = (src && src.etag) || ('W/"' + buf.length.toString(16) + '-' + crypto.createHash('md5').update(buf).digest('hex').slice(0, 12) + '"');
+  const cacheHdr = (extra && extra['cache-control']) || undefined;
+  const inm = incoming.headers['if-none-match'];
+  if (inm && inm.split(',').map((x) => x.trim()).some((x) => x === etag || x === '*' || x === 'W/' + etag.replace(/^W\//, ''))) {
+    const h304 = H(Object.assign({ etag: etag }, extra || {}));
+    if (cacheHdr) h304['cache-control'] = cacheHdr;
+    outgoing.writeHead(304, h304);
+    return outgoing.end();
+  }
+  const h = H(Object.assign({ 'content-type': type, etag: etag }, extra || {}));
   const head = incoming.method === 'HEAD';
   const textish = /^(text\/|application\/(javascript|json|xml))/i.test(type);
   if (textish && buf.length > 1024 && /\bgzip\b/i.test(incoming.headers['accept-encoding'] || '')) {
-    const gz = gzipSync(buf);
+    let gz = gzCached;
+    if (!gz) { gz = gzipSync(buf); if (src && typeof src === 'object' && !Buffer.isBuffer(src)) src.gz = gz; }
     h['content-encoding'] = 'gzip';
     h['vary'] = 'Accept-Encoding';
     h['content-length'] = String(gz.length);
     outgoing.writeHead(code, h);
     return outgoing.end(head ? undefined : gz);
   }
+  h['content-length'] = String(buf.length);
   outgoing.writeHead(code, h);
   return outgoing.end(head ? undefined : buf);
 }
 
 // ---- attachments and the operations page ---------------------------------
 const BOOT = Date.now();
-function sendJson(outgoing, code, obj) {
+// Transport-level compression for JSON/text. Binary is never compressed. The
+// browser's Accept-Encoding decides; we advertise Vary and recompute Content-
+// Length. Cached callers may reuse a precomputed gz buffer.
+function acceptsGzip(incoming) { return /\bgzip\b/i.test((incoming && incoming.headers && incoming.headers['accept-encoding']) || ''); }
+function isCompressibleType(t) { return /^(text\/|application\/(json|javascript|xml))/i.test(String(t || '')); }
+function sendOutgoing(incoming, outgoing, code, headers, buf) {
+  const h = Object.assign({}, headers || {});
+  delete h['content-length']; delete h['Content-Length'];
+  const head = incoming.method === 'HEAD';
+  const body = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || '');
+  if (body.length > 1024 && isCompressibleType(h['content-type']) && acceptsGzip(incoming)) {
+    const gz = gzipSync(body);
+    h['content-encoding'] = 'gzip';
+    h['vary'] = h['vary'] ? h['vary'] + ', Accept-Encoding' : 'Accept-Encoding';
+    h['content-length'] = String(gz.length);
+    outgoing.writeHead(code, h);
+    return outgoing.end(head ? undefined : gz);
+  }
+  h['content-length'] = String(body.length);
+  outgoing.writeHead(code, h);
+  return outgoing.end(head ? undefined : body);
+}
+function sendJson(outgoing, code, obj, incoming) {
   const b = Buffer.from(JSON.stringify(obj));
-  outgoing.writeHead(code, H({ 'content-type': 'application/json; charset=utf-8', 'content-length': String(b.length), 'cache-control': 'no-store' }));
-  outgoing.end(b);
+  sendOutgoing(incoming || { headers: {}, method: 'GET' }, outgoing, code,
+    H({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }), b);
 }
 // An <a href> download cannot set a header, so /files accepts the session token
 // in ?t= as well. Either way it must belong to a live signed-in session.
@@ -878,7 +950,7 @@ function rowAt(r) {
   const d = r && r.doc ? Number(r.doc.at) : 0;
   return Number.isFinite(d) ? d : 0;
 }
-function pruneOld() {
+async function pruneOld() {
   if (pruneBusy) return 0;
   pruneBusy = true;
   const now = Date.now(), cutoff = now - RETAIN_MS;
@@ -910,8 +982,11 @@ function pruneOld() {
       const dead = new Set(moved[t]);
       store[t] = (store[t] || []).filter((r) => !dead.has(r));
     }
+    // Flush the pruned store to disk before reporting the count, so a reader of
+    // the status page that then reads the data file sees a consistent picture.
+    await saveNow();
     prunedTotal += n; SSTATE.prunedTotal = prunedTotal;
-    saveState(); saveNow();
+    saveState();
     try {
       (store.syslog = store.syslog || []).push({ id: 'srv-prune-' + now, at: new Date(now).toISOString(), by: 'server', t: 'Retention: ' + n + ' row(s) older than 24 months archived to .archive/' + name });
       saveSoon();
@@ -1042,7 +1117,7 @@ const server = createServer(async (incoming, outgoing) => {
         return outgoing.end('The health page is only available on the PC running the server. Open http://localhost:' + port + '/status there.');
       }
       const d = statusData();
-      if (url.searchParams.get('json') === '1' || /application\/json/i.test(incoming.headers.accept || '')) return sendJson(outgoing, 200, d);
+      if (url.searchParams.get('json') === '1' || /application\/json/i.test(incoming.headers.accept || '')) return sendJson(outgoing, 200, d, incoming);
       const b = Buffer.from(statusHtml(d));
       outgoing.writeHead(200, H({ 'content-type': 'text/html; charset=utf-8', 'content-length': String(b.length), 'cache-control': 'no-store' }));
       return outgoing.end(b);
@@ -1113,7 +1188,7 @@ const server = createServer(async (incoming, outgoing) => {
     if (url.pathname === '/admin/shutdown' && incoming.method === 'POST') {
       if (!isLoopback(incoming)) { outgoing.writeHead(403, H({ 'content-type': 'text/plain' })); return outgoing.end('loopback only'); }
       sendJson(outgoing, 200, { ok: true, stopping: true });
-      try { saveNow(); } catch { /* already answering */ }
+      try { await saveNow(); } catch { /* already answering */ }
       console.log('Shutdown requested from the local watchdog.');
       setTimeout(() => process.exit(0), 200);
       return;
@@ -1216,13 +1291,13 @@ const server = createServer(async (incoming, outgoing) => {
       // valid and would be backed up as if it were meant to be there.
       if (act === 'restore') {
         try {
-          saveNow();
+          await saveNow();
           if (existsSync(DBFILE)) {
             mkdirSync(BKDIR, { recursive: true });
             const d = new Date();
             const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0')
               + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0') + String(d.getSeconds()).padStart(2, '0');
-            copyFileSync(DBFILE, join(BKDIR, 'pre-restore-' + stamp + '.json'));
+            await copyFile(DBFILE, join(BKDIR, 'pre-restore-' + stamp + '.json'));
           }
         } catch (e) { console.log('WARNING: could not keep a pre-restore copy: ' + e.message); }
       }
@@ -1259,7 +1334,7 @@ const server = createServer(async (incoming, outgoing) => {
       if (incoming.method !== 'GET') {
         const act = requestAction(url, body);
         if (act === 'push' || act === 'restore') {
-          if (!saveNow() && response.status < 400) {
+          if (!(await saveNow()) && response.status < 400) {
             // The data is still in memory, but telling the browser it was saved
             // would let it clear its retry queue and lose the work permanently.
             outBuf = Buffer.from('{"ok":false,"error":"save_failed"}');
@@ -1268,8 +1343,7 @@ const server = createServer(async (incoming, outgoing) => {
           }
         } else saveSoon();
       }
-      outgoing.writeHead(response.status, H(outHeaders));
-      outgoing.end(outBuf);
+      sendOutgoing(incoming, outgoing, response.status, H(outHeaders), outBuf);
       if (incoming.method !== 'GET') {
         const act = requestAction(url, body);
         bump(act === 'push' ? 'write' : act || 'server');
@@ -1282,31 +1356,32 @@ const server = createServer(async (incoming, outgoing) => {
     const ASSETS = { 'login-lighthouse.jpg': 'image/jpeg', 'dashboard-hero.jpg': 'image/jpeg' };
     const am = /^\/assets\/([a-z0-9._-]+)$/i.exec(url.pathname);
     if (am && ASSETS[am[1]] && (incoming.method === 'GET' || incoming.method === 'HEAD')) {
-      const buf = await cachedFile('assets/' + am[1]);
-      if (!buf) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not found'); }
-      return sendStatic(incoming, outgoing, 200, buf, ASSETS[am[1]], { 'cache-control': 'public, max-age=604800' });
+      const e = await cachedFile('assets/' + am[1]);
+      if (!e) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not found'); }
+      return sendStatic(incoming, outgoing, 200, e, ASSETS[am[1]], { 'cache-control': 'public, max-age=604800' });
     }
     // Only the three named files are ever served from vendor/, keyed by exact name,
     // so this cannot be turned into a way to read the folder or the data file.
     const vm = /^\/vendor\/([a-z0-9._-]+)$/i.exec(url.pathname);
     if (vm && VENDOR[vm[1]] && (incoming.method === 'GET' || incoming.method === 'HEAD')) {
-      const buf = await cachedFile('vendor/' + vm[1]);
-      if (!buf) {
+      const e = await cachedFile('vendor/' + vm[1]);
+      if (!e) {
         console.log('WARNING: ' + vm[1] + ' is missing from vendor/. Copy the vendor folder with the project, or let the page fall back to the CDN.');
         outgoing.writeHead(404, H({ 'content-type': 'text/plain' }));
         return outgoing.end('not bundled');
       }
-      return sendStatic(incoming, outgoing, 200, buf, VENDOR[vm[1]], { 'cache-control': 'public, max-age=86400' });
+      return sendStatic(incoming, outgoing, 200, e, VENDOR[vm[1]], { 'cache-control': 'public, max-age=86400' });
     }
     if (url.pathname === '/supabase-config.js' && (incoming.method === 'GET' || incoming.method === 'HEAD')) {
-      const buf = await cachedFile('supabase-config.js');
-      if (!buf) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not configured'); }
-      return sendStatic(incoming, outgoing, 200, buf, 'text/javascript; charset=utf-8', { 'cache-control': 'no-store' });
+      const e = await cachedFile('supabase-config.js');
+      if (!e) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not configured'); }
+      return sendStatic(incoming, outgoing, 200, e, 'text/javascript; charset=utf-8', { 'cache-control': 'no-store' });
     }
     if ((url.pathname === '/' || url.pathname === '/index.html') && incoming.method === 'GET') {
-      const buf = await cachedFile('index.html');
-      if (!buf) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not found'); }
-      return sendStatic(incoming, outgoing, 200, buf, 'text/html; charset=utf-8', { 'cache-control': 'no-store' });
+      const e = await cachedFile('index.html');
+      if (!e) { outgoing.writeHead(404, H({ 'content-type': 'text/plain' })); return outgoing.end('not found'); }
+      // Revalidate on every load, but a 304 (unchanged ETag) means no 448 KB body.
+      return sendStatic(incoming, outgoing, 200, e, 'text/html; charset=utf-8', { 'cache-control': 'no-cache' });
     }
     outgoing.writeHead(404, H({ 'content-type': 'text/plain; charset=utf-8' }));
     outgoing.end('not found');

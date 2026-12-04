@@ -1455,7 +1455,7 @@ function apiLogin(un,pw,code,opt){
     var u=USERS.filter(function(x){return x.u==o.j.u})[0]||{u:o.j.u,name:o.j.name,h:""};
     $("lp").value="";$("lc").value="";err("");
     if(o.j.mustChange){openGate(u,pw);return}
-    enter(u);startPoll();fetchSnap().then(function(j){if(j&&j.ok)applySnap(j)});pushSoon()}).catch(function(){
+    enter(u);toast("Welcome back, "+u.name+"!","ok");startPoll();fetchSnap().then(function(j){if(j&&j.ok)applySnap(j)});pushSoon()}).catch(function(){
     if(opt.allowLocalFallback&&opt.localLogin){opt.localLogin();return}
     err("Cannot reach the shared server. Check your connection and try again.")})}
 $("out").onclick=function(){AI_GENERATION++;AI_HISTORY=[];AI_BUSY=false;AI_CHECKED=false;$("aiSend").disabled=false;aiWelcome();endSess();USER=null;stopPoll();SNAPBASE=0;esTitle();if(API&&TOK){api("/functions/v1/app?action=logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(function(){})}TOK=null;try{sessionStorage.removeItem("lt_tok")}catch(e){}
@@ -1824,7 +1824,7 @@ function totp(sec,c){var m=new ArrayBuffer(8),v=new DataView(m);v.setUint32(0,Ma
   return crypto.subtle.importKey("raw",b32dec(sec),{name:"HMAC",hash:"SHA-1"},false,["sign"]).then(function(k){return crypto.subtle.sign("HMAC",k,m)}).then(function(g){var h=new Uint8Array(g),o=h[19]&15,n=(((h[o]&127)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1e6;return String(n).padStart(6,"0")})}
 function tOk(sec,code){var c=Math.floor(Date.now()/3e4);return Promise.all([c-1,c,c+1].map(function(x){return totp(sec,x)})).then(function(a){return/^\d{6}$/.test(code)&&a.indexOf(code)>-1})}
 function done(u,m){var a=acc(u.u),d=dev(),isNew=a.hist.some(function(h){return h.ok})&&!a.hist.some(function(h){return h.ok&&h.d==d});
-  fails=0;$("lp").value="";$("lc").value="";$("lcBox").hidden=true;a.prev=a.last;a.last=Date.now();a.hist.push({at:Date.now(),ok:true,m:m,d:d});if(a.hist.length>20)a.hist.shift();sa();enter(u);slog("Logged in ("+m+")");if(isNew)secNote(u,"Sign-in from a new device: "+d)}
+  fails=0;$("lp").value="";$("lc").value="";$("lcBox").hidden=true;a.prev=a.last;a.last=Date.now();a.hist.push({at:Date.now(),ok:true,m:m,d:d});if(a.hist.length>20)a.hist.shift();sa();enter(u);toast("Welcome back, "+u.name+"!","ok");slog("Logged in ("+m+")");if(isNew)secNote(u,"Sign-in from a new device: "+d)}
 function login2(u){var a=acc(u.u);
   if(a.status!="Active"){err("This account is inactive. Ask an administrator to activate it.");slog("Blocked sign-in to inactive account",u.name);return}
   if(!a.tfa){done(u,"Password");return}
@@ -2132,7 +2132,7 @@ $("prtBtn").onclick=function(){if(!can("reports"))return;var b=this,fired=false,
     $("lseg").classList.toggle("mem",mem);
     $("lseg").querySelectorAll("button").forEach(function(b){var on=b.dataset.lm==m;b.classList.toggle("on",on);b.setAttribute("aria-selected",on?"true":"false")});
     $("luLab").textContent=mem?"Staff ID":"Username";
-    $("lu").placeholder=mem?"e.g. SP/PSC/001":"e.g. admin1";
+    $("lu").placeholder=mem?"e.g. SP/PSC/06":"e.g. admin1";
     $("lDate").textContent=LDATE+(mem?" · Members":" · Administrators only");
     $("lfoot").textContent=mem?"Use the staff ID given to you by an administrator.":"Authorized administrators only. Activity is logged.";
     $("lcBox").hidden=true;err("");lf($("lu").closest(".fld"));lf($("lDate"));lf($("lfoot"))}
