@@ -452,7 +452,7 @@ a.btn{text-decoration:none;display:inline-block}
     <div class="fld" style="--i:3"><label for="lu" id="luLab">Username</label><div class="inp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><input id="lu" autocomplete="username" placeholder="e.g. admin1" required></div></div>
     <div class="fld" style="--i:4"><label for="lp">Password</label><div class="inp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><input id="lp" type="password" autocomplete="current-password" placeholder="Your password" required><button class="eye" id="pwTog" type="button" aria-label="Show password">Show</button></div></div>
     <div class="fld" id="lcBox" hidden><label for="lc">Authenticator code</label><div class="inp"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg><input id="lc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code"></div></div>
-    <div class="lrow" style="--i:5"><label class="chk" style="margin:0"><input type="checkbox" id="rem">Remember my username</label><span class="caps" id="caps" hidden>Caps Lock is on</span></div>
+    <div class="lrow" style="--i:5"><label class="chk" style="margin:0"><input type="checkbox" id="rem">Remember my username and password</label><span class="caps" id="caps" hidden>Caps Lock is on</span></div>
     <p class="err" id="lerr" role="alert"></p>
     <button class="btn" id="lbtn" type="submit" style="--i:6">Sign in</button>
     <p class="lfoot" id="lfoot" style="--i:7">Authorized administrators only. Activity is logged.</p>
@@ -1352,11 +1352,16 @@ $("saveNew").onclick=function(){var sub=$("nSub").value.trim(),sn=serFull();if(s
   var l={id:Date.now()+"-"+Math.floor(Math.random()*1679616).toString(36),type:ty,ref:ref,institution:($("nInst").value=="__new"?"":$("nInst").value),serial:serFull(),refNo:$("nRefNo").value.trim(),subject:sub,section:sec,admin:$("nAdm").value,via:$("nVia").value?[$("nVia").value]:[],status:"Created",start:st,due:due,end:null,link:$("nLk").value||null,returned:null,steps:[],emails:[],files:NWF.slice(),sigs:[],apprs:[],ev:[]};
   data.push(l);aud(l,"Letter created and routed to "+l.admin);if(NWF.length)aud(l,NWF.length+" scanned file(s) attached at creation");notify(l.admin,"New letter assigned: "+l.ref,letterFull(l),l.id);save(l);render();NWF=[];ndRender();$("dNew").close()};
 $("addStep").onclick=function(){var t=$("sTxt").value.trim();if(!t){$("sTxt").focus();return}
-  cur.steps.push({t:t,by:me(),at:new Date($("sDt").value||Date.now()).getTime()});if(cur.status=="Created"){cur.status="In Review";aud(cur,"Stage changed to In Review (first step added)")}aud(cur,"Step added: "+t);save(cur);render();openView(cur.id)};
+  cur.steps.push({t:t,by:me(),at:new Date($("sDt").value||Date.now()).getTime()});if(cur.status=="Created"){cur.status="In Review";aud(cur,"Stage changed to In Review (first step added)");lnote(cur.admin,"Status changed",cur.ref,cur.subject+" is now In Review (was Created).",cur.id)}aud(cur,"Step added: "+t);save(cur);render();openView(cur.id)};
 $("finish").onclick=function(){var st=$("stSel").value;if(st==cur.status)return;
   if((st=="Approved"||st=="Closed")&&cur.appr!="Approved"){var fb=$("finish");fb.textContent="Approval needed first";setTimeout(function(){fb.textContent="Update stage"},2500);return}
   var was=cur.status;
   cur.status=st;cur.end=st=="Closed"?new Date($("sDt").value||Date.now()).getTime():null;aud(cur,"Stage changed to "+st);
+  // Any stage change informs whoever the letter is on - assigned officer and approver - not just
+  // the closing/reopening cases below; the actor never hears about their own click.
+  if(st!=was&&st!="Closed"&&was!="Closed"){var tell=[];
+    [cur.admin,cur.approver].forEach(function(x){if(x&&x!=me()&&tell.indexOf(x)<0)tell.push(x)});
+    tell.forEach(function(to){lnote(to,"Status changed",cur.ref,cur.subject+" is now "+st+" (was "+was+").",cur.id)})}
   // A letter reaching its end - or coming back from it - informed nobody but the person who clicked,
   // so the officer or approver waiting on it kept chasing a file that was already shut. Whoever is
   // next in line hears once; the actor never hears about their own click.
@@ -1423,6 +1428,7 @@ $("loginForm").addEventListener("submit",function(e){e.preventDefault();if(locke
   // itself is unambiguous; the tabs are just a visual cue, not a security gate.
   if(un&&adm!==(LMODE=="admin")){try{window.setLoginMode(adm?"admin":"member")}catch(e){}}
   var pw=$("lp").value,code=$("lc").value.trim();
+  LT_AUTH={u:$("lu").value.trim(),pw:pw};
   function localLogin(){
     if(!window.crypto||!crypto.subtle){err("Sign-in is not supported in this browser.");return}
     sha(pw).then(function(h){
@@ -1438,6 +1444,14 @@ $("loginForm").addEventListener("submit",function(e){e.preventDefault();if(locke
   if(API){apiLogin(un,pw,code);return}
   if(NET){apiLogin(un,pw,code,{allowLocalFallback:true,localLogin:localLogin});return}
   localLogin();});
+// "Remember my username and password" keeps the staff ID and password in this
+// browser (lt_rem / lt_rempw) so the next sign-in on this PC is prefilled. The
+// password is only written after a successful sign-in, and both are cleared the
+// moment the box is unticked.
+var LT_AUTH={u:"",pw:""};
+function remCred(){try{if($("rem").checked){localStorage.setItem("lt_rem",LT_AUTH.u||$("lu").value.trim());localStorage.setItem("lt_rempw",btoa(encodeURIComponent(LT_AUTH.pw)))}else{localStorage.removeItem("lt_rem");localStorage.removeItem("lt_rempw")}}catch(e){}}
+function prefillCred(){try{var r=localStorage.getItem("lt_rem");if(!r){localStorage.removeItem("lt_rempw");return}
+  $("lu").value=r;$("rem").checked=true;var rp=localStorage.getItem("lt_rempw");if(rp)try{$("lp").value=decodeURIComponent(atob(rp))}catch(e){}}catch(e){}}
 function apiLogin(un,pw,code,opt){
   opt=opt||{};
   api("/functions/v1/app?action=login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"login",u:un,pw:pw,code:code,dev:dev()})}).then(function(r){
@@ -1455,12 +1469,12 @@ function apiLogin(un,pw,code,opt){
     var u=USERS.filter(function(x){return x.u==o.j.u})[0]||{u:o.j.u,name:o.j.name,h:""};
     $("lp").value="";$("lc").value="";err("");
     if(o.j.mustChange){openGate(u,pw);return}
-    enter(u);toast("Welcome back, "+u.name+"!","ok");startPoll();fetchSnap().then(function(j){if(j&&j.ok)applySnap(j)});pushSoon()}).catch(function(){
+    enter(u);remCred();toast("Welcome back, "+u.name+"!","ok");startPoll();fetchSnap().then(function(j){if(j&&j.ok)applySnap(j)});pushSoon()}).catch(function(){
     if(opt.allowLocalFallback&&opt.localLogin){opt.localLogin();return}
     err("Cannot reach the shared server. Check your connection and try again.")})}
 $("out").onclick=function(){AI_GENERATION++;AI_HISTORY=[];AI_BUSY=false;AI_CHECKED=false;$("aiSend").disabled=false;aiWelcome();endSess();USER=null;stopPoll();SNAPBASE=0;esTitle();if(API&&TOK){api("/functions/v1/app?action=logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).catch(function(){})}TOK=null;try{sessionStorage.removeItem("lt_tok")}catch(e){}
   document.querySelectorAll("dialog").forEach(function(d){if(d.open)d.close()});
-  $("app").hidden=true;$("login").hidden=false;$("lu").value="";$("lu").focus();startLogin3d()};
+  $("app").hidden=true;$("login").hidden=false;$("lu").value="";$("lp").value="";try{prefillCred()}catch(e){};($("lu").value?$("lp"):$("lu")).focus();startLogin3d()};
 if(!NET)localAutoLogin();
 apiBoot();
 
@@ -1824,7 +1838,7 @@ function totp(sec,c){var m=new ArrayBuffer(8),v=new DataView(m);v.setUint32(0,Ma
   return crypto.subtle.importKey("raw",b32dec(sec),{name:"HMAC",hash:"SHA-1"},false,["sign"]).then(function(k){return crypto.subtle.sign("HMAC",k,m)}).then(function(g){var h=new Uint8Array(g),o=h[19]&15,n=(((h[o]&127)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1e6;return String(n).padStart(6,"0")})}
 function tOk(sec,code){var c=Math.floor(Date.now()/3e4);return Promise.all([c-1,c,c+1].map(function(x){return totp(sec,x)})).then(function(a){return/^\d{6}$/.test(code)&&a.indexOf(code)>-1})}
 function done(u,m){var a=acc(u.u),d=dev(),isNew=a.hist.some(function(h){return h.ok})&&!a.hist.some(function(h){return h.ok&&h.d==d});
-  fails=0;$("lp").value="";$("lc").value="";$("lcBox").hidden=true;a.prev=a.last;a.last=Date.now();a.hist.push({at:Date.now(),ok:true,m:m,d:d});if(a.hist.length>20)a.hist.shift();sa();enter(u);toast("Welcome back, "+u.name+"!","ok");slog("Logged in ("+m+")");if(isNew)secNote(u,"Sign-in from a new device: "+d)}
+  fails=0;$("lp").value="";$("lc").value="";$("lcBox").hidden=true;a.prev=a.last;a.last=Date.now();a.hist.push({at:Date.now(),ok:true,m:m,d:d});if(a.hist.length>20)a.hist.shift();sa();enter(u);remCred();toast("Welcome back, "+u.name+"!","ok");slog("Logged in ("+m+")");if(isNew)secNote(u,"Sign-in from a new device: "+d)}
 function login2(u){var a=acc(u.u);
   if(a.status!="Active"){err("This account is inactive. Ask an administrator to activate it.");slog("Blocked sign-in to inactive account",u.name);return}
   if(!a.tfa){done(u,"Password");return}
@@ -2139,13 +2153,13 @@ $("prtBtn").onclick=function(){if(!can("reports"))return;var b=this,fired=false,
   window.setLoginMode=setLoginMode; // the submit handler auto-selects the right tab
   $("lseg").addEventListener("click",function(e){var b=e.target.closest("[data-lm]");if(b&&b.dataset.lm!=LMODE)setLoginMode(b.dataset.lm)});
   $("lDate").textContent=LDATE+" · Administrators only";
-  try{var r=localStorage.getItem("lt_rem");if(r){$("lu").value=r;$("rem").checked=true}}catch(e){}
+  try{prefillCred()}catch(e){}
   try{($("lu").value?$("lp"):$("lu")).focus()}catch(e){}
   $("pwTog").onclick=function(){var i=$("lp"),sh=i.type=="password";i.type=sh?"text":"password";this.textContent=sh?"Hide":"Show";this.setAttribute("aria-label",sh?"Hide password":"Show password")};
   function caps(e){$("caps").hidden=!(e.getModifierState&&e.getModifierState("CapsLock"))}
   $("lp").addEventListener("keydown",caps);$("lp").addEventListener("keyup",caps);$("lp").addEventListener("blur",function(){$("caps").hidden=true});
   $("loginForm").addEventListener("submit",function(){var b=$("lbtn");b.classList.add("busy");b.textContent="Signing in…";setTimeout(function(){b.classList.remove("busy");b.textContent="Sign in"},900);
-    try{if($("rem").checked)localStorage.setItem("lt_rem",$("lu").value.trim());else localStorage.removeItem("lt_rem")}catch(e){}});
+    try{if($("rem").checked)localStorage.setItem("lt_rem",$("lu").value.trim());else{localStorage.removeItem("lt_rem");localStorage.removeItem("lt_rempw")}}catch(e){}});
   $("loginForm").addEventListener("animationend",function(e){if(e.target==this)this.classList.remove("shake")})})();
 
 try{$("loginBg").style.backgroundImage='url("'+$("loginImg").src+'")'}catch(e){}
@@ -2627,7 +2641,7 @@ function alCat(o){var s=String((o&&o.sub)||"");
   if(/^Overdue/.test(s))return"overdue";
   if(/^Letter due soon/.test(s))return"due";
   if(/^(Approval|Approved|Rejected)/.test(s))return"approval";
-  if(/^(New letter|Letter reassigned|Letter returned|Letter closed|Letter reopened|Letter withdrawn|Reassigned)/.test(s))return"assign";
+  if(/^(New letter|Letter reassigned|Letter returned|Letter closed|Letter reopened|Letter withdrawn|Reassigned|Status changed)/.test(s))return"assign";
   if(/password|account|role|sign|deactivat|activat|alert/i.test(s))return"account";
   return"system"}
 // "urgent" is the lane that pins the banner and can wake a quiet hour, so it stays short: an account

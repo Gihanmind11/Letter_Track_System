@@ -302,6 +302,7 @@ const REG = [
   ['index.html', 'notify', 'Rejected: '],
   ['index.html', 'notify', 'Approval needed: '],
   ['index.html', 'notify', 'Security alert: '],
+  ['index.html', 'lnote', 'Status changed'],
   ['index.html', 'lnote', 'Letter closed'],
   ['index.html', 'lnote', 'Letter reopened'],
   ['index.html', 'lnote', 'Letter reassigned from you'],

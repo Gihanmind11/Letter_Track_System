@@ -624,6 +624,59 @@ function remindScan() {
   return changed;
 }
 
+// Pending-letter reminders, raised on the server clock.
+// The page already reminds while it is open; this scan makes sure a pending letter
+// still produces a reminder notice (and therefore an email) when no PC is open at
+// all. It never duplicates a reminder the page already wrote for the same officer,
+// letter and kind, nor repeats one it has itself already raised; repetition of an
+// unread notice is handled separately by remindScan().
+const LETTER_DUEIN_MS = 2 * 864e5;          // remind inside this window before the deadline (matches client DUEIN=2 days)
+let remindSweepT = null;
+function letterOpen(l) { return l && l.status !== 'Closed'; }
+function reminderSweep() {
+  const letters = store.letters || [];
+  if (!letters.length) return 0;
+  const now = Date.now();
+  const ob = store.outbox || [];
+  const have = new Set();
+  for (const r of ob) {
+    const d = r && r.doc; if (!d) continue;
+    const s = String(d.sub || '');
+    const kind = /^Overdue/.test(s) ? 'overdue' : (/^Letter due soon/.test(s) ? 'due' : null);
+    if (kind) have.add(String(d.to || '') + '|' + String(d.lid || '') + '|' + kind);
+  }
+  let changed = 0;
+  for (const l of letters) {
+    if (!letterOpen(l)) continue;
+    const to = String(l.admin || '').trim(); if (!to) continue;
+    const due = Number(l.due) || 0; if (!due) continue;
+    const overdue = now > due;
+    const kind = overdue ? 'overdue' : (due - now <= LETTER_DUEIN_MS ? 'due' : null);
+    if (!kind) continue;
+    const key = to + '|' + String(l.id || '') + '|' + kind;
+    if (have.has(key)) continue;
+    // Server's own marker too, so a reminder it raised is not raised again after the
+    // notice leaves retention or is read; the page clears its own flags independently.
+    if (kind === 'overdue' ? l.nOver : l.nDue) continue;
+    const id = 'srvrem-' + now + '-' + changed;
+    const ref = String(l.ref || l.id || '');
+    const subject = String(l.subject || '');
+    const sub = (overdue ? 'Overdue: ' : 'Letter due soon: ') + ref;
+    let body;
+    if (overdue) {
+      body = subject + ' passed its due date (' + new Date(due).toISOString().slice(0, 10) + ').';
+    } else {
+      const dd = Math.max(1, Math.ceil((due - now) / 864e5));
+      body = subject + ' is due ' + new Date(due).toISOString().slice(0, 10) + ' - ' + dd + (dd === 1 ? ' day left.' : ' days left.');
+    }
+    ob.push({ id, at: new Date(now).toISOString(), doc: { id, at: now, to, sub, body, read: false, sent: false, lid: String(l.id || '') } });
+    have.add(key);
+    if (kind === 'overdue') l.nOver = 1; else l.nDue = 1;
+    changed++;
+  }
+  if (changed) { saveSoon(); deliverSoon(); }
+  return changed;
+}
 let deliverT = null, delivering = false;
 // Delivery is driven by the server clock, not by someone clicking in the page:
 // a notification queued while every PC is asleep still goes out after reboot.
@@ -645,6 +698,12 @@ function deliverSoon() {
   deliverT = setTimeout(deliver, 1200);
 }
 setInterval(() => { deliver().catch(() => {}); }, 8000);
+// Scan pending letters for due-soon / overdue reminders on the server clock, so
+// reminders are raised even when no browser has the app open. Shortly after boot,
+// then every five minutes.
+setTimeout(() => { try { reminderSweep(); } catch {} }, 15000);
+remindSweepT = setInterval(() => { try { reminderSweep(); } catch {} }, 5 * 60 * 1000);
+if (remindSweepT && typeof remindSweepT.unref === 'function') remindSweepT.unref();
 // Retention sweeps once shortly after boot and then every hour, so a server that is
 // only switched on in the morning still archives before the office notices. The
 // first pass is only eight seconds in, because that is also how long a test has to
