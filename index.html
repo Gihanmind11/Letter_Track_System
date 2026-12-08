@@ -70,6 +70,8 @@ h2{margin:0 0 14px;font-size:15px;font-weight:700}
 .ai-msg b{display:block;font-size:12px;color:var(--mute);margin-bottom:4px}
 .ai-msg p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 #aiInput{min-height:74px;resize:vertical}
+.ai-cfg{margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--soft)}
+.ai-cfg summary{cursor:pointer;font-weight:700;font-size:13px}
 .bar2{display:grid;gap:14px}.bar2 p{margin:0;display:flex;justify-content:space-between;font-weight:600}
 .bar2 .meter{height:8px;--c:var(--brand)}
 .empty{color:var(--mute);padding:6px 0}
@@ -505,6 +507,18 @@ a.btn{text-decoration:none;display:inline-block}
   <div class="panel">
     <h2>AI assistant · Gemini</h2>
     <p id="aiSetup" class="sub" role="status" style="margin:0 0 12px">Checking Gemini configuration…</p>
+    <details id="aiAdminBox" class="ai-cfg" hidden>
+      <summary>Admin setup · Gemini API key</summary>
+      <p class="sub" style="margin:8px 0">Create a key in <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, paste it below, and click <b>Save &amp; activate</b>. It is stored in <code>gemini.json</code> on the office server and never sent back to browsers.</p>
+      <div class="row2" style="align-items:center;gap:8px;margin-top:8px">
+        <input id="aiKeyInput" type="password" maxlength="1024" autocomplete="off" placeholder="Paste Gemini API key (AIza…)" style="flex:1;min-width:220px">
+        <button class="btn ghost" id="aiKeyEye" type="button">Show</button>
+        <button class="btn" id="aiKeySave" type="button">Save &amp; activate</button>
+        <button class="btn ghost" id="aiKeyTest" type="button" hidden>Test key</button>
+        <button class="btn ghost" id="aiKeyClear" type="button" hidden>Clear key</button>
+      </div>
+      <p id="aiCfgMsg" class="sub" role="status" style="margin:8px 0 0"></p>
+    </details>
     <div id="aiMessages" role="log" aria-live="polite" aria-relevant="additions"></div>
     <form id="aiForm" style="margin-top:12px">
       <label for="aiInput">Message</label>
@@ -1178,23 +1192,59 @@ function aiWelcome(){
   $("aiMessages").textContent="";
   aiMessage("model","Hello! I can help with general questions in English or Sinhala. I cannot access LetterTrack records.");
 }
-function renderChat(){
+function aiApplyStatus(j){
+  var on=!!(j&&j.configured),mgr=!!(j&&j.canManage);
+  $("aiSetup").textContent=on?"Gemini is ready ("+(j.model||"gemini-3.5-flash-lite")+"). Free-tier limits apply.":"Gemini is not configured yet. "+(mgr?"Paste your Google AI Studio API key in Admin setup below to activate it.":"Ask an administrator to add the Google AI Studio API key.");
+  var box=$("aiAdminBox");
+  if(box){box.hidden=!mgr;if(mgr&&!on)box.open=true;else if(on&&!$("aiCfgMsg").textContent)box.open=false}
+  if($("aiKeyTest"))$("aiKeyTest").hidden=!on;
+  if($("aiKeyClear"))$("aiKeyClear").hidden=!on;
+}
+function renderChat(force){
   if(!AI_HISTORY.length&&!$("aiMessages").childNodes.length)aiWelcome();
-  if(AI_CHECKED)return;
+  if(AI_CHECKED&&!force)return;
   AI_CHECKED=true;
-  if(REMOTE){$("aiSetup").textContent="Gemini chat is available on the local office server, not the Supabase deployment.";return}
+  if(REMOTE){$("aiSetup").textContent="Gemini chat is available on the local office server, not the Supabase deployment.";if($("aiAdminBox"))$("aiAdminBox").hidden=true;return}
   $("aiSetup").textContent="Checking Gemini configuration…";
   api("/ai/status").then(function(r){return r.json().then(function(j){return{r:r,j:j}})}).then(function(o){
     if(!o.r.ok)throw new Error(o.j.error||"status_failed");
-    $("aiSetup").textContent=o.j.configured?"Gemini is ready. Free-tier limits apply.":"Gemini is not configured. Add your Google AI Studio API key to gemini.json on the server, then restart it.";
+    aiApplyStatus(o.j);
   }).catch(function(){$("aiSetup").textContent="Could not check Gemini. Confirm you are signed in and connected to the office server."});
 }
 function aiFailure(error){
-  if(error=="ai_not_configured")return"Gemini is not configured. Add your Google AI Studio API key to gemini.json on the server, then restart it.";
+  if(error=="ai_not_configured")return"Gemini is not configured. Paste your Google AI Studio API key in Admin setup (or gemini.json on the server).";
+  if(error=="ai_invalid_key")return"The Gemini API key was rejected by Google. Check the key in Admin setup and try again.";
   if(error=="ai_rate_limited")return"Chat rate limit reached. Wait a minute before trying again.";
   if(error=="ai_provider_limited")return"Gemini free-tier quota is temporarily exhausted. Please wait and try again later.";
   return"Gemini could not respond. Check the server connection and API key, then try again.";
 }
+function aiSaveKey(val){
+  var msg=$("aiCfgMsg"),btn=$("aiKeySave");
+  if(btn)btn.disabled=true;
+  msg.textContent=val?"Saving API key…":"Clearing API key…";
+  api("/ai/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({apiKey:val})})
+    .then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
+    .then(function(o){
+      if(!o.r.ok)throw new Error(o.j.error||"save_failed");
+      $("aiKeyInput").value="";
+      aiApplyStatus(o.j);
+      msg.textContent=o.j.configured?"Saved to gemini.json. Gemini AI assistant is now active!":"API key cleared. Gemini AI assistant is now inactive.";
+    }).catch(function(err){
+      msg.textContent=err.message=="invalid_api_key"?"API key cannot contain spaces or exceed 1024 characters.":err.message=="forbidden"?"Only administrators with user management permission can change the API key.":"Could not save the API key. Check the office server connection.";
+    }).finally(function(){if(btn)btn.disabled=false});
+}
+if($("aiKeyEye"))$("aiKeyEye").onclick=function(){var i=$("aiKeyInput"),show=i.type==="password";i.type=show?"text":"password";this.textContent=show?"Hide":"Show"};
+if($("aiKeySave"))$("aiKeySave").onclick=function(){var v=$("aiKeyInput").value.trim();if(!v){$("aiCfgMsg").textContent="Paste a Google AI Studio API key first.";$("aiKeyInput").focus();return}aiSaveKey(v)};
+if($("aiKeyClear"))$("aiKeyClear").onclick=function(){aiSaveKey("")};
+if($("aiKeyTest"))$("aiKeyTest").onclick=function(){
+  var msg=$("aiCfgMsg"),btn=this;btn.disabled=true;msg.textContent="Testing connection to Gemini…";
+  api("/ai/test",{method:"POST"}).then(function(r){return r.json().then(function(j){return{r:r,j:j}})})
+    .then(function(o){
+      if(!o.r.ok)throw new Error(o.j.error||"test_failed");
+      msg.textContent="Connection verified: Gemini ("+(o.j.model||"gemini-3.5-flash-lite")+") accepted the API key.";
+    }).catch(function(err){msg.textContent=aiFailure(err.message)})
+    .finally(function(){btn.disabled=false});
+};
 function sendAi(e){
   e.preventDefault();var message=$("aiInput").value.trim();
   if(!message||AI_BUSY)return;
@@ -2555,7 +2605,7 @@ function esParse(fr){var ev="message",dt="";fr.split("\n").forEach(function(l){i
   if(!dt)return null;try{return{ev:ev,j:JSON.parse(dt)}}catch(e){return null}}
 function esMsg(m){ESLIVEAT=Date.now();TSYNC=Date.now();TSTATE="live";setLive();
   if(m.ev=="hello"){SRV=m.j||{};MAILEN=!!SRV.email;setMailHint()}
-  else if(m.ev=="update")esHit();
+  else if(m.ev=="update"){esHit();if(m.j&&String(m.j.reason||"").indexOf("ai")>-1){AI_CHECKED=false;if(!$("vChat").hidden)renderChat(true)}}
   if(!$("vNotes").hidden)drawRt()}
 function esOpen(){if(ESGONE||ESCT||!API||!TOK||!USER)return;
   if(!window.fetch||!window.ReadableStream||!AbortController){ESGONE=true;return}

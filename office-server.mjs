@@ -57,14 +57,55 @@ let MAILCFG = null;
 try { const m = JSON.parse(readFileSync(MAILFILE, 'utf8')); if (m && m.host && m.user) MAILCFG = m; } catch {}
 let HOOKCFG = null;
 try { const h = JSON.parse(readFileSync(HOOKFILE, 'utf8')); if (h && /^https?:\/\/\S+$/i.test(String(h.url || ''))) HOOKCFG = h; } catch {}
-let GEMINI_KEY = '';
-if (existsSync(GEMINIFILE)) {
-  try {
-    const g = JSON.parse(readFileSync(GEMINIFILE, 'utf8'));
-    if (g && typeof g.apiKey === 'string' && g.apiKey.trim() && g.apiKey.trim().length <= 1024) GEMINI_KEY = g.apiKey.trim();
-    else console.log('WARNING: gemini.json must contain an apiKey string no longer than 1024 characters. Gemini chat is unavailable.');
-  } catch (e) { console.log('WARNING: could not read gemini.json: ' + e.message); }
+let GEMINI_KEY = '', geminiMtime = -1;
+function loadGeminiKey() {
+  let key = '';
+  if (existsSync(GEMINIFILE)) {
+    try {
+      const st = statSync(GEMINIFILE);
+      geminiMtime = st.mtimeMs;
+      const g = JSON.parse(readFileSync(GEMINIFILE, 'utf8'));
+      if (g && typeof g.apiKey === 'string') {
+        const t = g.apiKey.trim();
+        if (!t) key = '';
+        else if (t.length <= 1024 && !/\s/.test(t)) key = t;
+        else console.log('WARNING: gemini.json apiKey must be 1024 characters or fewer with no spaces. Gemini chat is unavailable.');
+      } else {
+        console.log('WARNING: gemini.json must contain an apiKey string. Gemini chat is unavailable.');
+      }
+    } catch (e) { console.log('WARNING: could not read gemini.json: ' + e.message); }
+  } else {
+    geminiMtime = -1;
+  }
+  if (!key && typeof process.env.GEMINI_API_KEY === 'string') {
+    const envKey = process.env.GEMINI_API_KEY.trim();
+    if (envKey && envKey.length <= 1024 && !/\s/.test(envKey)) key = envKey;
+  }
+  GEMINI_KEY = key;
+  return GEMINI_KEY;
 }
+function refreshGeminiKey() {
+  try {
+    const mtime = existsSync(GEMINIFILE) ? statSync(GEMINIFILE).mtimeMs : -1;
+    if (mtime !== geminiMtime) return loadGeminiKey();
+  } catch {}
+  return GEMINI_KEY;
+}
+function saveGeminiKey(rawKey) {
+  if (typeof rawKey !== 'string') throw new Error('invalid_api_key');
+  const k = rawKey.trim();
+  if (k.length > 1024 || (k && /\s/.test(k))) throw new Error('invalid_api_key');
+  const tmp = GEMINIFILE + '.tmp';
+  writeFileSync(tmp, JSON.stringify({ apiKey: k }, null, 2) + '\n');
+  renameSync(tmp, GEMINIFILE);
+  try { geminiMtime = statSync(GEMINIFILE).mtimeMs; } catch { geminiMtime = -1; }
+  GEMINI_KEY = k || (typeof process.env.GEMINI_API_KEY === 'string' ? process.env.GEMINI_API_KEY.trim() : '');
+  return GEMINI_KEY;
+}
+function canManageAi(identity) {
+  return !!(identity && (identity.u === 'admin1' || identity.maySeeAll));
+}
+loadGeminiKey();
 
 // Facts the server has to remember across a restart, kept apart from the
 // operator's credential files. Only non-secret bookkeeping goes here: when
@@ -1183,14 +1224,65 @@ const server = createServer(async (incoming, outgoing) => {
     }
     if (url.pathname === '/ai/status') {
       if (incoming.method !== 'GET') { outgoing.writeHead(405, H({ allow: 'GET' })); return outgoing.end(); }
-      if (!streamIdentity(headerToken(incoming))) return sendJson(outgoing, 401, { error: 'unauthorized' });
-      return sendJson(outgoing, 200, { ok: true, configured: !!GEMINI_KEY, model: 'gemini-3.5-flash-lite' });
+      const identity = streamIdentity(headerToken(incoming));
+      if (!identity) return sendJson(outgoing, 401, { error: 'unauthorized' });
+      const key = refreshGeminiKey();
+      return sendJson(outgoing, 200, { ok: true, configured: !!key, model: 'gemini-3.5-flash-lite', canManage: canManageAi(identity) });
+    }
+    if (url.pathname === '/ai/config') {
+      if (incoming.method !== 'POST') { outgoing.writeHead(405, H({ allow: 'POST' })); return outgoing.end(); }
+      const identity = streamIdentity(headerToken(incoming));
+      if (!identity) return sendJson(outgoing, 401, { error: 'unauthorized' });
+      if (!canManageAi(identity)) return sendJson(outgoing, 403, { error: 'forbidden' });
+      if (Number(incoming.headers['content-length'] || 0) > 4096) return sendJson(outgoing, 413, { error: 'too_large' });
+      const body = await readCapped(incoming, 4096);
+      if (body === null) return sendJson(outgoing, 413, { error: 'too_large' });
+      let payload;
+      try { payload = JSON.parse(body.toString('utf8')); }
+      catch { return sendJson(outgoing, 400, { error: 'invalid_json' }); }
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload) || typeof payload.apiKey !== 'string') {
+        return sendJson(outgoing, 400, { error: 'invalid_api_key' });
+      }
+      let key = '';
+      try { key = saveGeminiKey(payload.apiKey); }
+      catch { return sendJson(outgoing, 400, { error: 'invalid_api_key' }); }
+      (store.syslog = store.syslog || []).push({
+        id: 'srv-ai-' + Date.now(),
+        at: new Date().toISOString(),
+        by: identity.name,
+        t: key ? 'Configured Gemini AI assistant API key' : 'Cleared Gemini AI assistant API key',
+      });
+      saveSoon();
+      bump('ai');
+      return sendJson(outgoing, 200, { ok: true, configured: !!key, model: 'gemini-3.5-flash-lite', canManage: true });
+    }
+    if (url.pathname === '/ai/test') {
+      if (incoming.method !== 'POST') { outgoing.writeHead(405, H({ allow: 'POST' })); return outgoing.end(); }
+      const identity = streamIdentity(headerToken(incoming));
+      if (!identity) return sendJson(outgoing, 401, { error: 'unauthorized' });
+      if (!canManageAi(identity)) return sendJson(outgoing, 403, { error: 'forbidden' });
+      const key = refreshGeminiKey();
+      if (!key) return sendJson(outgoing, 400, { ok: false, error: 'ai_not_configured' });
+      try {
+        const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite', {
+          method: 'GET',
+          headers: { 'x-goog-api-key': key },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (res.ok) return sendJson(outgoing, 200, { ok: true, model: 'gemini-3.5-flash-lite' });
+        if (res.status === 429) return sendJson(outgoing, 429, { ok: false, error: 'ai_provider_limited' });
+        if (res.status === 400 || res.status === 401 || res.status === 403) return sendJson(outgoing, 400, { ok: false, error: 'ai_invalid_key' });
+        return sendJson(outgoing, 502, { ok: false, error: 'ai_unavailable' });
+      } catch {
+        return sendJson(outgoing, 502, { ok: false, error: 'ai_unavailable' });
+      }
     }
     if (url.pathname === '/ai/chat') {
       if (incoming.method !== 'POST') { outgoing.writeHead(405, H({ allow: 'POST' })); return outgoing.end(); }
       const identity = streamIdentity(headerToken(incoming));
       if (!identity) return sendJson(outgoing, 401, { error: 'unauthorized' });
-      if (!GEMINI_KEY) return sendJson(outgoing, 503, { error: 'ai_not_configured' });
+      const key = refreshGeminiKey();
+      if (!key) return sendJson(outgoing, 503, { error: 'ai_not_configured' });
       if (Number(incoming.headers['content-length'] || 0) > 20000) return sendJson(outgoing, 413, { error: 'too_large' });
       const body = await readCapped(incoming, 20000);
       if (body === null) return sendJson(outgoing, 413, { error: 'too_large' });
@@ -1213,7 +1305,7 @@ const server = createServer(async (incoming, outgoing) => {
       try {
         upstream = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
           method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: 'You are a general-purpose assistant available inside LetterTrack. Reply in the language the user uses, including Sinhala when appropriate. Be clear and concise. You are not connected to LetterTrack records or official systems; never claim to have checked private records or invent official facts. Remind the user not to share confidential or personal information.' }] },
             contents,
@@ -1227,8 +1319,14 @@ const server = createServer(async (incoming, outgoing) => {
       }
       if (!upstream.ok) {
         console.log('Gemini returned HTTP ' + upstream.status + '.');
-        return sendJson(outgoing, upstream.status === 429 ? 429 : 502,
-          { error: upstream.status === 429 ? 'ai_provider_limited' : 'ai_unavailable' });
+        if (upstream.status === 429) return sendJson(outgoing, 429, { error: 'ai_provider_limited' });
+        if (upstream.status === 401 || upstream.status === 403) return sendJson(outgoing, 502, { error: 'ai_invalid_key' });
+        if (upstream.status === 400) {
+          let errBody = '';
+          try { errBody = await upstream.text(); } catch {}
+          if (/API_KEY|API key/i.test(errBody)) return sendJson(outgoing, 502, { error: 'ai_invalid_key' });
+        }
+        return sendJson(outgoing, 502, { error: 'ai_unavailable' });
       }
       let result;
       try { result = await upstream.json(); }

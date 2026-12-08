@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server-watchdog.mjs",
     "dev": "node office-server.mjs",
+    "test": "node dev/selftest.mjs",
     "selftest": "node dev/selftest.mjs",
     "preview": "node dev/static-preview-5173.js"
   }
