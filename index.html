@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -1567,7 +1567,7 @@ $("apYes").onclick=function(){decide(true)};$("apNo").onclick=function(){decide(
 $("apAsk").onclick=function(){var a=$("apSel").value;if(!a)return;cur.approver=a;cur.appr="Pending";cur.apprNote="";cur.apprs.push({at:Date.now(),by:me(),to:a,d:"Requested",note:""});if(cur.status=="Created"){cur.status="In Review";aud(cur,"Stage changed to In Review (approval requested)")}
   aud(cur,"Approval requested from "+a);notify(a,"Approval needed: "+cur.ref,cur.subject+" needs your approval. Requested by "+me()+".",cur.id);save(cur);render();openView(cur.id)};
 $("bcSave").onclick=function(){if(DL)DL.save({filename:(cur.serial||cur.ref)+"-label.svg",data:barcode(cur.serial||cur.ref)}).catch(function(){})};
-$("bcPrint").onclick=function(){$("lbl").innerHTML='<div style="font:16px sans-serif"><b>'+esc(cur.subject)+'</b><div style="margin-bottom:8px">'+esc(cur.section)+' &middot; '+esc(cur.type)+' &middot; '+esc(cur.admin)+'</div>'+(cur.serial?'<div style="margin-bottom:4px"><b>අනුඅංකය:</b> '+esc(cur.serial)+'</div>':'')+(cur.refNo?'<div style="margin-bottom:4px"><b>යොමු අංකය:</b> '+esc(cur.refNo)+'</div>':'')+barcode(cur.serial||cur.ref)+'</div>';try{window.print()}catch(e){}};
+$("bcPrint").onclick=function(){$("lbl").innerHTML='<div style="font:16px sans-serif"><b>'+esc(cur.subject)+'</b><div style="margin-bottom:8px">'+esc(cur.section)+' &middot; '+esc(cur.type)+' &middot; '+esc(cur.admin)+'</div>'+barcode(cur.serial||cur.ref)+'</div>';try{window.print()}catch(e){}};
 $("q").addEventListener("keydown",function(e){if(e.key=="Enter"){var v=this.value.trim().toUpperCase(),m=data.filter(function(l){return l.ref.toUpperCase()==v})[0];if(m)openView(m.id)}});
 // The "Admin email addresses" editor panel was removed from the Notifications
 // page on 2026-10-28. EM itself stays live: it still arrives with each snapshot,
