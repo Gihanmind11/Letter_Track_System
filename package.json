@@ -4,10 +4,18 @@
   "description": "Letter Progress Tracker - letter lifecycle management for a department (Account, Exam, Institution sections)",
   "private": true,
   "scripts": {
-    "start": "node server-watchdog.mjs",
-    "dev": "node office-server.mjs",
+    "dev": "next dev -p 5174",
+    "build": "next build",
+    "start": "next start -p 5174",
     "test": "node dev/selftest.mjs",
     "selftest": "node dev/selftest.mjs",
-    "preview": "node dev/static-preview-5173.js"
+    "preview": "node dev/static-preview-5173.js",
+    "office": "node server-watchdog.mjs",
+    "office:dev": "node office-server.mjs"
+  },
+  "dependencies": {
+    "next": "^15.5.4",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
   }
 }

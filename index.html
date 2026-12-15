@@ -5,8 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Letter Progress Tracker</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1b3a'/%3E%3Cpath d='M8 10h16v13H8z' fill='none' stroke='%23ffd45a' stroke-width='2'/%3E%3Cpath d='M8 13l8 6 8-6' fill='none' stroke='%23ffd45a' stroke-width='2'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Noto+Sans+Sinhala:wght@400;600;800&display=swap" rel="stylesheet">
+<!-- The sign-in artwork is the largest thing drawn on first load, so it is fetched
+     at the highest priority instead of waiting behind the stylesheet and the fonts. -->
+<link rel="preload" as="image" href="/assets/login-lighthouse.jpg" fetchpriority="high">
+<!-- The two interface fonts are served from this machine. Asking the upstream fonts
+     API cost about twenty seconds on the office network: the page still painted, but
+     the document's load event stayed open until that request came back, which is what
+     starved the load timings. These files are the only two the interface draws with -
+     both are variable, so one file each carries every weight it uses - and they are
+     fetched from the local server alongside the stylesheet. -->
+<link rel="preload" as="font" type="font/woff2" href="/assets/manrope-latin.woff2" crossorigin>
+<link rel="preload" as="font" type="font/woff2" href="/assets/noto-sinhala-sinhala.woff2" crossorigin>
+<style>
+@font-face{font-family:Manrope;font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/manrope-latin.woff2") format("woff2")}
+@font-face{font-family:"Noto Sans Sinhala";font-style:normal;font-weight:400 800;font-display:swap;src:url("/assets/noto-sinhala-sinhala.woff2") format("woff2")}
+</style>
 <style>
 :root{--bg:#f2f4f9;--card:#fff;--ink:#0f1b3d;--mute:#66708a;--line:#e3e7f0;--side:#0b1b3a;--brand:#2f5bea;--brandt:#fff;
 --Account:#0d9488;--Exam:#d97706;--Institution:#7c3aed;--ok:#16a34a;--warn:#d97706;--bad:#dc2626;--soft:#f6f8fc;
@@ -211,6 +224,23 @@ dialog::backdrop{background:rgba(8,13,28,.6)}
  #login .lart img{max-height:none;width:100%}
  #login .lform{grid-column:1;grid-row:2;align-items:flex-start;padding:16px 14px 28px}
  #login .lbox{width:100%;max-width:520px;margin:0 auto;background:rgba(11,27,58,.5)}}
+/* Sign-in layout. The backdrop photo is oversized on purpose (inset:-40px) so its drift
+   animation never exposes an edge, but that bleed made the whole fixed screen a scroll
+   container, and the form card lost the top of its logo. Scrolling lives in the form
+   column only, and the card compacts on short screens so it fits without any.
+   These rules used to be handed over by the script in a stylesheet appended after the
+   first paint, which re-flowed the grid a frame late and made the screen visibly jump.
+   They decide geometry, so they belong in the stylesheet that arrives with the markup. */
+#login{overflow:clip}
+#login .lform{overflow:auto;overscroll-behavior:contain;min-height:0;align-items:safe center;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.26) transparent}
+#login .lform::-webkit-scrollbar{width:8px}#login .lform::-webkit-scrollbar-track{background:transparent}
+#login .lform::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:99px}#login .lform:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.34)}
+/* The error paragraph reserved 30px of dead space until a sign-in actually failed. */
+#login .lbox>.err:empty{display:none}
+@media(max-height:720px){#login .lbox{padding:22px 26px 18px}#login .lbox .logo{margin-bottom:16px}#login .lseg{margin-bottom:12px}#login .lbox h1{font-size:26px}#login .lbox .sub{margin:2px 0 14px}#login .fld{margin-bottom:10px}#login .inp input{padding-top:11px;padding-bottom:11px}#login .lrow{margin:2px 0 10px}#login .lbox .btn{padding:11px}#login .lfoot{margin-top:12px;padding-top:10px}}
+@media(max-height:600px){#login .lbox{padding:18px 22px 16px}#login .lbox .logo{margin-bottom:12px}#login .lbox h1{font-size:23px}#login .lbox .sub{margin-bottom:12px}#login .lseg{margin-bottom:10px}#login .fld{margin-bottom:8px}#login .lbox .btn{padding:10px}}
+@media(max-width:1000px){#login{grid-template-rows:auto minmax(0,1fr)}#login .lform{padding:14px 14px 22px}}
+@media(max-width:760px){#login{overflow:auto}#login .lform{overflow:visible}}
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}.tabs button{background:var(--card);border:1px solid var(--line);color:var(--ink);padding:8px 14px;border-radius:99px;font-weight:700;cursor:pointer}.tabs button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .chk{display:flex;gap:8px;align-items:center;margin:6px 0;color:var(--ink);font-size:14px}.chk input{width:auto}
 .phero{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;margin-bottom:16px}
@@ -445,7 +475,7 @@ a.btn{text-decoration:none;display:inline-block}
 <section id="login">
   <div class="lbg" id="loginBg"></div>
   <canvas id="bg3d" aria-hidden="true"></canvas>
-  <div class="lart"><div class="pic" id="pic"><img id="loginImg" alt="Galle lighthouse at sunset, Provincial Public Service Commission, Southern Province" src="/assets/login-lighthouse.jpg"><div class="ptitle"><span>රාජ්‍ය සේවා කොමිෂන් සභාව- දකුණු පළාත</span></div><div class="pdaily"><span>දෛනික තැපෑල-2027</span></div></div><span class="lsheen"></span></div>
+  <div class="lart"><div class="pic" id="pic"><img id="loginImg" alt="Galle lighthouse at sunset, Provincial Public Service Commission, Southern Province" src="/assets/login-lighthouse.jpg" width="1600" height="1002" fetchpriority="high" decoding="async"><div class="ptitle"><span>රාජ්‍ය සේවා කොමිෂන් සභාව- දකුණු පළාත</span></div><div class="pdaily"><span>දෛනික තැපෑල-2027</span></div></div><span class="lsheen"></span></div>
   <div class="lform"><form class="lbox" id="loginForm" autocomplete="on">
     <div class="logo"><svg width="38" height="38" viewBox="0 0 28 28"><rect width="28" height="28" rx="7" fill="#2f5bea"/><path d="M7 9h14v10H7z M7 9l7 6 7-6" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg><div><div>LetterTrack</div><small>Letter progress tracking system</small></div></div>
     <div class="lseg" id="lseg" role="tablist" style="--i:1"><i class="lthumb" aria-hidden="true"></i><button type="button" class="on" data-lm="admin" role="tab" aria-selected="true">Admin login</button><button type="button" data-lm="member" role="tab" aria-selected="false">Member login</button></div>
@@ -791,8 +821,18 @@ function loadLib(k){var d=LIB[k];if(LIBP[k])return LIBP[k];if(d.ok())return LIBP
 function startLogin3d(){if($("login").hidden)return;
   if(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   loadLib("three").then(function(){if($("login").hidden)return;start3d()})}
-function queueLogin3d(){if(window.requestIdleCallback)requestIdleCallback(startLogin3d,{timeout:1500});
-  else window.addEventListener("load",function(){setTimeout(startLogin3d,600)})}
+// three.min.js is ~600 KB to download, parse and compile, and building the scene
+// on top of that is the heaviest thing this page does. On a slower office PC that
+// work used to land while the sign-in screen was still settling, so the precious
+// envelopes now wait for the first sign that somebody is actually at the desk -
+// a pointer, a wheel, a touch or a keystroke - and only fall back to a timer on a
+// screen nobody has touched. Either way the background still animates.
+function queueLogin3d(){
+  var events=["pointermove","pointerdown","keydown","wheel","touchstart","scroll"],armed=false,t=0;
+  function arm(){if(armed)return;armed=true;clearTimeout(t);
+    events.forEach(function(e){window.removeEventListener(e,arm)});startLogin3d()}
+  events.forEach(function(e){window.addEventListener(e,arm,{passive:true})});
+  t=setTimeout(arm,8000)}
 // Shared-backend sync layer. API is confirmed only after the server answers a
 // ping; the standalone file (file://) and a static-only dev server stay in
 // local mode with unchanged behaviour.
@@ -3566,20 +3606,10 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vMem .regbox input[type=file]::file-selector-button{margin-right:12px;padding:7px 12px;border:0;border-right:1px solid color-mix(in srgb,var(--line) 85%,transparent);background:color-mix(in srgb,var(--brand) 9%,var(--soft));color:var(--ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:background .2s ease,color .2s ease}'
   +'#vMem .regbox input[type=file]:hover::file-selector-button{background:color-mix(in srgb,var(--brand) 16%,var(--soft));color:var(--brand)}'
   +'#vMem .regbox input[type=file]::-webkit-file-upload-button{margin-right:12px;padding:7px 12px;border:0;border-right:1px solid color-mix(in srgb,var(--line) 85%,transparent);background:color-mix(in srgb,var(--brand) 9%,var(--soft));color:var(--ink);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}'
-  /* Sign-in screen: the backdrop photo is oversized on purpose (inset:-40px) so its drift
-     animation never exposes an edge, but that bleed made the whole fixed screen a scroll
-     container — 1139x703 of scroll area in a 1007x590 viewport — and the form card, being a
-     hair taller than the row it centres in, lost the top 9px of its logo. Scrolling now lives
-     in the form column only, and the card compacts on short screens so it fits without any. */
-  +'#login{overflow:clip}'
-  +'#login .lform{overflow:auto;overscroll-behavior:contain;min-height:0;align-items:safe center;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.26) transparent}'
-  +'#login .lform::-webkit-scrollbar{width:8px}#login .lform::-webkit-scrollbar-track{background:transparent}'
-  +'#login .lform::-webkit-scrollbar-thumb{background:rgba(255,255,255,.2);border-radius:99px}#login .lform:hover::-webkit-scrollbar-thumb{background:rgba(255,255,255,.34)}'
-  +'@media(max-width:1000px){#login{grid-template-rows:auto minmax(0,1fr)}}'
-  // The error paragraph reserved 30px of dead space until a sign-in actually failed.
-  +'#login .lbox>.err:empty{display:none}'
-  +'@media(max-height:720px){#login .lbox{padding:22px 26px 18px}#login .lbox .logo{margin-bottom:16px}#login .lseg{margin-bottom:12px}#login .lbox h1{font-size:26px}#login .lbox .sub{margin:2px 0 14px}#login .fld{margin-bottom:10px}#login .inp input{padding-top:11px;padding-bottom:11px}#login .lrow{margin:2px 0 10px}#login .lbox .btn{padding:11px}#login .lfoot{margin-top:12px;padding-top:10px}}'
-  +'@media(max-height:600px){#login .lbox{padding:18px 22px 16px}#login .lbox .logo{margin-bottom:12px}#login .lbox h1{font-size:23px}#login .lbox .sub{margin-bottom:12px}#login .lseg{margin-bottom:10px}#login .fld{margin-bottom:8px}#login .lbox .btn{padding:10px}}'
+  /* The sign-in screen's geometry - the scroll container, the compact card on short
+     screens, and the grid rows under 1000px - moved into the stylesheet that ships with
+     the markup. Applying it from here, a frame after the first paint, re-flowed the grid
+     and made the whole screen jump. */
   /* Micro-polish: the field icon, the reveal button and the two tabs were the last flat,
      unresponsive controls left on the card. */
   +'#login .inp .ic{transition:color .15s ease}#login .inp:focus-within .ic{color:#fff}'
@@ -3590,8 +3620,6 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#login .lseg button{min-height:34px;letter-spacing:.1px}'
   +'#login .chk input{accent-color:var(--brand)}'
   +'#login .lbox .btn:active{transform:translateY(0);box-shadow:0 8px 18px rgba(47,91,234,.4)}'
-  +'@media(max-width:1000px){#login .lform{padding:14px 14px 22px}}'
-  +'@media(max-width:760px){#login{overflow:auto}#login .lform{overflow:visible}}'
   +'@media(prefers-reduced-motion:reduce){#login .lform *{transition:none!important}}'
   +'@media(max-width:980px){#kpis .kpi b{font-size:28px}#vDash .cols{min-height:190px}}'
   +'@media(prefers-reduced-motion:reduce){#vDash *{transition:none!important;animation:none!important}}';

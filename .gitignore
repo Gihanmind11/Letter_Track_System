@@ -3,6 +3,11 @@
 .env.*
 !.env.example
 
+# Dependencies and Next.js build output
+node_modules/
+.next/
+out/
+
 # Logs and temp files
 *.log
 .backups/

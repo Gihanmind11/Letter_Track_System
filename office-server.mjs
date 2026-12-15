@@ -1510,7 +1510,10 @@ const server = createServer(async (incoming, outgoing) => {
     }
     // Page artwork, extracted from index.html so it compresses/caches separately.
     // Exact names only — nothing from the URL is ever used as a filesystem path.
-    const ASSETS = { 'login-lighthouse.jpg': 'image/jpeg', 'dashboard-hero.jpg': 'image/jpeg' };
+    const ASSETS = { 'login-lighthouse.jpg': 'image/jpeg', 'dashboard-hero.jpg': 'image/jpeg',
+      // The interface fonts ship with the app so no third-party fonts request can
+      // hold the document's load event open on a slow office network.
+      'manrope-latin.woff2': 'font/woff2', 'noto-sinhala-sinhala.woff2': 'font/woff2' };
     const am = /^\/assets\/([a-z0-9._-]+)$/i.exec(url.pathname);
     if (am && ASSETS[am[1]] && (incoming.method === 'GET' || incoming.method === 'HEAD')) {
       const e = await cachedFile('assets/' + am[1]);
