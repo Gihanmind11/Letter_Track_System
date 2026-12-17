@@ -606,5 +606,85 @@ ok('an officer the book has never heard of is shown as missing rather than as de
   /no email address for Nobody/.test(TRV.api.trail(gr({}, 'Nobody'))), TRV.api.trail(gr({}, 'Nobody')));
 ok('a notice still in the queue is honest about still being in the queue', /email queued/.test(TRV.api.trail(gr())), TRV.api.trail(gr()));
 
+// ---- 10. who a report covers ----------------------------------------------------
+// The three report buttons used to build every export from the FULL register: a member
+// clicking "Download Excel report" received every officer's letters, the whole workload
+// table, the full audit trail and every signature. Reports now run through repRows():
+// a member always gets their own letters (whatever the top-bar select says), and an
+// administrator's select choice — all letters / my letters / one department — is
+// honoured. These checks run the real repRows/repScopeLabel/repData and the real
+// buildXlsx against a stubbed workbook, so neither half can drift apart again.
+console.log('\nclient rules — who a report covers\n');
+const REP = fragment('function repRows(){', 'od(l)?"Yes":"No"]})}}', 'report scope');
+const BX = fragment('function buildXlsx(){', 'return X.write(wb,{bookType:"xlsx",type:"array",cellDates:true});\n}', 'buildXlsx');
+const repEnv = (viewer, scopeVal, letters) => ({
+  data: letters || REPDATA, USER: viewer, isAdm: (u) => /^admin/.test(String(u || '')),
+  me: () => viewer.name, scope: scopeVal,
+  $: () => ({ options: [{ value: 'all', text: 'Executive: all letters' }, { value: 'me', text: 'Individual: my letters' }, { value: 'ගිණුම්', text: 'Department: ගිණුම්' }] }),
+  isOpen: (l) => !l.end, dueOf: (l) => l.due || l.start, fd: (x) => new Date(x), D: DAY,
+});
+const REPDATA = [
+  { ref: 'A1', subject: 'admins', type: 'Type', section: 'ගිණුම්', status: 'Created', admin: 'Admin 1', start: T - 3 * DAY, due: T + DAY, end: null, appr: '', returned: null, link: null, steps: [], files: [], sigs: [], apprs: [], serial: '', refNo: '', institution: '' },
+  { ref: 'A2', subject: 'theirs', type: 'Type', section: 'විභාග', status: 'Closed', admin: 'Admin 2', start: T - 5 * DAY, due: T - 2 * DAY, end: T - DAY, appr: '', returned: null, link: null, steps: [], files: [], sigs: [], apprs: [], serial: '', refNo: '', institution: '' },
+  { ref: 'A3', subject: 'mine', type: 'Type', section: 'ගිණුම්', status: 'Created', admin: 'Officer One', start: T - 2 * DAY, due: T + DAY, end: null, appr: '', returned: null, link: null, steps: [], files: [], sigs: [], apprs: [], serial: '', refNo: '', institution: '' },
+];
+const MEMBER = { u: 'sp/psc/07', name: 'Officer One' };
+const ADMIN1 = { u: 'admin1', name: 'Admin 1' };
+const repOf = (viewer, scopeVal, letters) => {
+  const e = repEnv(viewer, scopeVal, letters);
+  return new Function('data', 'USER', 'isAdm', 'me', 'scope', '$', 'isOpen', 'dueOf', 'fd', 'D',
+    REP + '; return {rows:repRows,label:repScopeLabel,data:repData};')(
+    e.data, e.USER, e.isAdm, e.me, e.scope, e.$, e.isOpen, e.dueOf, e.fd, e.D);
+};
+const memAll = repOf(MEMBER, 'all');
+ok('a member asking for a report with "all letters" selected still gets only their own letters',
+  memAll.rows().map((l) => l.ref).join() === 'A3', memAll.rows().map((l) => l.ref));
+const memDept = repOf(MEMBER, 'ගිණුම්');
+ok('and a department select cannot widen it either — the member report is always "my work"',
+  memDept.rows().length === 1 && memDept.rows()[0].admin === 'Officer One', memDept.rows());
+ok('the member export says on its face that it covers their own letters',
+  memDept.label() === 'Individual: my letters', memDept.label());
+ok('the member PDF/print header row counts only their letters',
+  memDept.data().k[0][1] === 1 && memDept.data().r.length === 1, memDept.data().k);
+const admAll = repOf(ADMIN1, 'all');
+ok('an administrator with "all letters" selected still gets the whole register',
+  admAll.rows().length === 3, admAll.rows().map((l) => l.ref));
+const admMe = repOf(ADMIN1, 'me');
+ok('an administrator who picks "Individual: my letters" gets their own',
+  admMe.rows().map((l) => l.ref).join() === 'A1', admMe.rows().map((l) => l.ref));
+const admSec = repOf({ u: 'admin2', name: 'Admin 2' }, 'ගිණුම්');
+ok('an administrator who picks a department gets that section only',
+  admSec.rows().map((l) => l.ref).join() === 'A1,A3' && admSec.label() === 'Department: ගිණුම්', admSec.rows().map((l) => l.ref));
+const AUDITROWS = [{ at: T, by: 'Officer One', ref: 'A3', t: 'Viewed' }, { at: T, by: 'Admin 2', ref: 'A2', t: 'Viewed' }];
+const xlsOf = (viewer, scopeVal) => {
+  const e = repEnv(viewer, scopeVal);
+  const sheets = [];
+  const X = { utils: { book_new: () => ({}), aoa_to_sheet: (a) => a, book_append_sheet: (wb, ws, name) => sheets.push({ name, ws }) }, write: () => new Uint8Array(0) };
+  new Function('window', 'data', 'USER', 'isAdm', 'me', 'scope', '$', 'isOpen', 'dueOf', 'D', 'SECS', 'STAGES', 'ADMINS', 'audit',
+    REP + '\n' + BX + '\nbuildXlsx();')(
+    { XLSX: X }, e.data, e.USER, e.isAdm, e.me, e.scope, e.$, e.isOpen, e.dueOf, e.D,
+    ['ගිණුම්', 'විභාග', 'ආයතනය'], ['Created', 'In Review', 'Approved', 'Closed'], ['Admin 1', 'Admin 2', 'Officer One'], AUDITROWS);
+  return sheets;
+};
+const memX = xlsOf(MEMBER, 'all');
+const memSum = (memX.find((s) => s.name === 'Summary') || { ws: [] }).ws;
+const memLet = (memX.find((s) => s.name === 'Letters') || { ws: [] }).ws;
+ok('the member workbook has a "My actions" audit sheet instead of the office "Audit log"',
+  memX.some((s) => s.name === 'My actions') && !memX.some((s) => s.name === 'Audit log'), memX.map((s) => s.name));
+ok('that sheet carries the member\u2019s own rows and nobody else\u2019s',
+  memX.find((s) => s.name === 'My actions').ws.length === 2 && memX.find((s) => s.name === 'My actions').ws[1][1] === 'Officer One',
+  memX.find((s) => s.name === 'My actions').ws);
+ok('the member summary has no "By staff member" workload table',
+  !memSum.some((r) => r[0] === 'By staff member'), memSum.map((r) => r[0]));
+ok('the member summary carries a Scope row and counts only their letters',
+  memSum.some((r) => r[0] === 'Scope' && r[1] === 'Individual: my letters') && memSum.some((r) => r[0] === 'Total letters' && r[1] === 1), memSum);
+ok('the member Letters sheet lists only their own letter',
+  memLet.length === 2 && memLet[1][0] === 'A3' && memLet[1][5] === 'Officer One', memLet.map((r) => r[0]));
+const admX = xlsOf(ADMIN1, 'all');
+const admSum = (admX.find((s) => s.name === 'Summary') || { ws: [] }).ws;
+ok('the administrator workbook keeps the office audit sheet and the workload table',
+  admX.some((s) => s.name === 'Audit log') && admSum.some((r) => r[0] === 'By staff member') && admSum.some((r) => r[0] === 'Total letters' && r[1] === 3),
+  { sheets: admX.map((s) => s.name), sum: admSum.map((r) => r[0]) });
+
 console.log('\n' + pass + ' passed, ' + fail + ' failed\n');
 process.exit(fail ? 1 : 0);
