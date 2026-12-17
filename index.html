@@ -1202,7 +1202,7 @@ function renderStats(){
     mo.push({m:d.toLocaleDateString([],{month:"short"}),c:data.filter(function(l){return l.start>=a&&l.start<b}).length,x:cl.filter(function(l){return l.end>=a&&l.end<b}).length})}
   var mx=Math.max.apply(null,mo.map(function(x){return Math.max(x.c,x.x)}).concat([1]));
   $("stats").innerHTML='<div class="panel kpis"><div class="kpi"><span>On-time closing rate</span><b>'+(cl.length?pc(onT(data)):"—")+'</b><em style="color:var(--mute)">closed on or before due date</em></div><div class="kpi"><span>Average days to close</span><b>'+(cl.length?f1(avg(cl)):"—")+'</b><em style="color:var(--mute)">start to end</em></div><div class="kpi"><span>Overdue now</span><b>'+data.filter(function(l){return isOpen(l)&&n>dueOf(l)}).length+'</b><em style="color:var(--mute)">open past due date</em></div><div class="kpi"><span>Awaiting approval</span><b>'+data.filter(function(l){return l.appr=="Pending"}).length+'</b><em style="color:var(--mute)">pending decisions</em></div></div>'+
-   '<div class="g22"><div class="panel"><h2>Average days to close, by section</h2>'+bars(SECS.map(function(x){return[x,avg(cl.filter(function(l){return l.section==x}))]}),f1)+'</div><div class="panel"><h2>Average days to close, by staff member</h2>'+bars(ADMINS.map(function(x){return[x,avg(cl.filter(function(l){return l.admin==x}))]}),f1)+'</div></div>'+
+   '<div class="g22" style="grid-template-columns:1fr"><div class="panel"><h2>Average days to close, by section</h2>'+bars(SECS.map(function(x){return[x,avg(cl.filter(function(l){return l.section==x}))]}),f1)+'</div></div>'+
    '<div class="g22"><div class="panel"><h2>On-time closing rate, by staff member</h2>'+bars(ADMINS.map(function(x){return[x,onT(data.filter(function(l){return l.admin==x}))]}),pc,100)+'</div><div class="panel"><h2>Opened (blue) and closed (green), last 6 months</h2><div class="cols">'+mo.map(function(x){return'<div class="col"><div style="display:flex;gap:3px;align-items:flex-end"><i title="'+x.c+' opened" style="width:14px;height:'+Math.round(x.c/mx*115)+'px"></i><i title="'+x.x+' closed" style="width:14px;background:var(--ok);height:'+Math.round(x.x/mx*115)+'px"></i></div><span>'+x.m+'</span></div>'}).join("")+'</div></div></div>'}
 // Pages are drawn when they become active. render() now draws only the
 // current page: the office PC re-runs it on every background sync (the poll
@@ -3442,8 +3442,9 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vStats .bar2 p span:last-child{flex:none}'
   +'#vStats .meter{background:color-mix(in srgb,var(--line) 72%,transparent)}'
   +'#vStats .meter i{background:linear-gradient(90deg,color-mix(in srgb,var(--c,var(--brand)) 58%,var(--card)),var(--c,var(--brand)))}'
-  /* "by staff member" covers the whole 55-account roster: scroll it inside its card so the
-     two-up rows stay a readable height instead of pushing the page past 5 000 px */
+  /* "On-time closing rate, by staff member" covers the whole 55-account roster: scroll it
+     inside its card so the two-up rows stay a readable height instead of pushing the page
+     past 5 000 px */
   +'#vStats .g22>.panel>.bar2{max-height:320px;overflow-y:auto;padding-right:10px}'
   +'#vStats .bar2::-webkit-scrollbar{width:8px}#vStats .bar2::-webkit-scrollbar-track{background:transparent}'
   +'#vStats .bar2::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 30%,transparent);border-radius:8px}'
