@@ -64,6 +64,8 @@ h2{margin:0 0 14px;font-size:15px;font-weight:700}
 .donut div{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
 .donut b{font-size:28px;font-weight:800;line-height:1}.donut small{color:var(--mute)}
 .c-Account{stroke:var(--Account)}.c-Exam{stroke:var(--Exam)}.c-Institution{stroke:var(--Institution)}.c-ගිණුම්{stroke:var(--Account)}.c-විභාග{stroke:var(--Exam)}.c-ආයතන{stroke:var(--Institution)}
+.c-Open{stroke:var(--warn)}.c-Completed{stroke:var(--ok)}
+.splitOpen{--c:var(--warn)}.splitCompleted{--c:var(--ok)}
 .leg{flex:1;min-width:140px;display:grid;gap:12px}
 .leg p{margin:0;display:flex;justify-content:space-between;font-weight:600}
 .leg small{color:var(--mute);font-weight:500}
@@ -505,20 +507,22 @@ a.btn{text-decoration:none;display:inline-block}
 </aside>
 
 <main>
-  <div class="top"><button class="btn ghost navtg" id="navTg" type="button" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h1 id="ttl">Dashboard</h1><div class="sub" id="sub"></div></div><div class="row2" style="margin:0"><select id="scope" style="width:auto"><option value="all">Executive: all letters</option><option value="me">Individual: my letters</option><option value="ගිණුම්">Department: ගිණුම්</option><option value="විභාග">Department: විභාග</option><option value="ආයතන">Department: ආයතන</option></select><button class="btn ghost" id="prtBtn" type="button" hidden>Print report</button><button class="btn ghost" id="rptPdfBtn" type="button" hidden>Download PDF report</button><button class="btn ghost" id="xlsBtn" type="button" hidden>Download Excel report</button><button class="btn ghost" id="addAccBtn" type="button" hidden>Add account</button><button class="btn" id="newBtn">New letter</button></div></div>
+  <div class="top"><button class="btn ghost navtg" id="navTg" type="button" aria-label="Menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div><h1 id="ttl">Dashboard</h1><div class="sub" id="sub"></div></div><div class="row2" style="margin:0"><select id="scope" style="width:auto"><option value="all">Executive: all letters</option><option value="me">Individual: my letters</option><option value="ගිණුම්">Department: ගිණුම්</option><option value="විභාග">Department: විභාග</option><option value="ආයතන">Department: ආයතන</option></select><button class="btn ghost" id="focusBtn" type="button" aria-pressed="false" aria-keyshortcuts="Control+Shift+F" title="Hide the photo banner and use a compact dashboard (Ctrl+Shift+F)" hidden>Focus mode</button><button class="btn ghost" id="prtBtn" type="button" hidden>Print report</button><button class="btn ghost" id="rptPdfBtn" type="button" hidden>Download PDF report</button><button class="btn ghost" id="xlsBtn" type="button" hidden>Download Excel report</button><button class="btn ghost" id="addAccBtn" type="button" hidden>Add account</button><button class="btn" id="newBtn">New letter</button></div></div>
 
   <section id="vDash">
     <div class="hero"><img src="/assets/dashboard-hero.jpg" alt="Stilt fishermen silhouetted against a sunset over the sea" loading="lazy" decoding="async"><div><h3 class="hsin">දකුණු පළාත් රාජ්‍ය සේවා කොමිෂන් සභාව</h3><h2>Letters at a glance</h2><p id="heroTxt"></p></div></div>
     <div class="panel kpis" id="kpis"></div>
     <div class="g2">
-      <div class="panel"><h2>Activity in the last 14 days</h2><div class="cols" id="cols"></div></div>
-      <div class="panel"><h2>Letters by section</h2><div class="donutw"><div class="donut" id="donut"></div><div class="leg" id="leg"></div></div></div>
+      <div class="panel"><div class="act-head"><div><h2 id="actTtl">Activity in the last 14 days</h2><div class="act-compare" id="actCompare" aria-live="polite"></div></div><div class="act-range" id="actRange" role="group" aria-label="Activity period"><button type="button" data-days="7" aria-pressed="false">7 days</button><button type="button" data-days="14" aria-pressed="true">14 days</button><button type="button" data-days="30" aria-pressed="false">30 days</button></div></div><div class="cols" id="cols" role="img"></div></div>
+      <div class="panel"><h2 id="secTtl">Letters by section</h2><div class="donutw" id="donutW"><div class="donut" id="donut"></div><div class="leg" id="leg"></div></div></div>
     </div>
-    <div class="panel" style="margin-bottom:16px"><h2>Escalations and reminders</h2><div id="esc"></div></div>
-    <div class="g3">
+    <div class="g2 dash-plan">
+      <div class="panel"><div class="due-head"><h2>Next 7 days</h2><div class="due-summary" id="dueSummary"></div></div><div class="due-timeline" id="dueTimeline"></div></div>
+      <div class="panel"><h2>Approval queue <span class="queue-count" id="apprCount">0</span></h2><div class="appr-list" id="apprQueue"></div></div>
+    </div>
+    <div class="g2 dash-lower">
+      <div class="panel"><h2>Escalations and reminders</h2><div id="esc"></div></div>
       <div class="panel"><h2>Waiting the longest</h2><div id="att"></div></div>
-      <div class="panel"><h2>Recent activity</h2><div class="feed" id="feed"></div></div>
-      <div class="panel"><h2>Open letters per staff member</h2><div class="bar2" id="load"></div></div>
     </div>
   </section>
 
@@ -777,6 +781,7 @@ var ACC={},SYS=[],ESC=2,TZ="Asia/Colombo",LANG="en",SID=null,TF=null;
 // Client-side table and analytics state. Declared here because render() runs at
 // load time, before the enhancement block further down the file is evaluated.
 var LS={k:"start",d:-1,p:1,n:25},MS={q:"",k:"u",d:1,p:1,n:25},SF={r:0,s:""},FLASH={},TSYNC=0,TSTATE="idle",PWGATE=null,KPV={},ORPHLOGGED=0,ORPHQ=0;
+var ACTD=14;
 // Staff Members directory state lives here too: render() runs at line 994, long
 // before drawTeam() is defined further down, and a hoisted-but-unassigned TM makes
 // the whole boot script throw before USERS is ever read.
@@ -791,7 +796,7 @@ var LKEY={refNo:function(l){return String(l.refNo||l.ref||"").toLowerCase()},sub
   serial:function(l){return String(l.serial||"").replace(/\d+/g,function(s){return("000000"+s).slice(-6)})}};
 var B3={r:null,s:null,c:null,raf:0,on:false,mx:0,my:0,items:[],pts:null,last:0};
 var PL=[["users","User management"],["letters","Letter management"],["analytics","Analytics access"],["alerts","Escalation and alert management"],["reports","Reports and export"],["settings","System settings"],["backup","Backup and restore"],["sign","Sign and approve letters"],["delete","Delete letters"]];
-var DP=[["chart","Activity chart"],["donut","Section chart"],["esc","Escalations panel"],["att","Waiting the longest"],["feed","Recent activity"],["load","Staff workload"],["banner","Photo banner"]];
+var DP=[["chart","Activity chart"],["donut","Section chart"],["esc","Escalations panel"],["att","Waiting the longest"],["banner","Photo banner"]];
 var NP=[["assign","Letter assigned or reassigned"],["approval","Approval requests and decisions"],["overdue","Overdue and due-soon letters"],["security","Security alerts"]];
 var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Chat:"AI assistant",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Chat:"AI සහායක",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
 var ROUTE={"ගිණුම්":"Admin 4","විභාග":"Admin 3","ආයතන":"Admin 2"},KW={"ගිණුම්":/fee|refund|salary|payment|fund|bill/i,"විභාග":/exam|result|hall|marks|timetable/i,"ආයතන":/board|mou|visit|meeting|partner/i};
@@ -1137,44 +1142,72 @@ function renderDash(){
     l.steps.forEach(function(s){ev.push({at:s.at,by:s.by,x:s.t+" · "+l.ref,s:l.section})});
     if(l.end)ev.push({at:l.end,by:l.admin,x:"Completed "+l.ref,s:l.section})});
   var days=[],t0=new Date();t0.setHours(0,0,0,0);
-  for(var i=13;i>=0;i--){var a=t0.getTime()-i*D;days.push({a:a,c:ev.filter(function(e){return e.at>=a&&e.at<a+D}).length})}
+  for(var i=ACTD-1;i>=0;i--){var a=t0.getTime()-i*D;days.push({a:a,c:ev.filter(function(e){return e.at>=a&&e.at<a+D}).length})}
+  var curN=days.reduce(function(a,d){return a+d.c},0),range0=t0.getTime()-(ACTD-1)*D;
+  var prevN=ev.filter(function(e){return e.at>=range0-ACTD*D&&e.at<range0}).length,diff=curN-prevN;
+  var cmp=!diff?"Same as previous "+ACTD+" days":prevN?Math.abs(diff)+(diff>0?" more":" fewer")+" ("+Math.round(Math.abs(diff)/prevN*100)+"%) vs previous "+ACTD+" days":"Previous "+ACTD+" days: 0";
+  $("actTtl").textContent="Activity in the last "+ACTD+" days";
+  $("actCompare").innerHTML='<b>'+curN+' updates</b><span>'+cmp+'</span>';
+  document.querySelectorAll("#actRange button").forEach(function(b){b.setAttribute("aria-pressed",+b.dataset.days==ACTD?"true":"false")});
   var mx=Math.max.apply(null,days.map(function(d){return d.c}).concat([1]));
-  // The bars are drawn in px, so measure the plot area instead of hard-coding it: the
-  // card stretches to match the "Letters by section" panel next to it. 60 px is the room
-  // the value row and the day row need above/below the bar. A hidden view reports 0.
-  var ch=$("cols").clientHeight,bh=Math.max(110,Math.min(300,(ch>120?ch:212)-60));
-  $("cols").innerHTML=days.map(function(d,i){var dt=new Date(d.a);
-    return '<div class="col'+(d.c?'':' z')+(i==13?' t':'')+'" title="'+d.c+' updates on '+dt.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+'"><u>'+d.c+'</u><i style="height:'+Math.round(d.c/mx*bh)+'px"></i><span>'+dt.getDate()+'</span></div>'}).join("");
+  // Bars are drawn in px, so measure the compact plot area rather than hard-coding it.
+  // 60 px is the room the value row and day row need above/below the bar. A hidden
+  // dashboard reports 0, so use the normal height for this viewport until it is shown.
+  var ch=$("cols").clientHeight,bh=Math.max(110,Math.min(300,(ch>120?ch:(window.innerWidth<=980?240:270))-60));
+  $("cols").dataset.days=ACTD;$("cols").setAttribute("aria-label",curN+" activity updates in the last "+ACTD+" days");
+  $("cols").innerHTML=days.map(function(d,i){var dt=new Date(d.a),lab=ACTD!=30||i%5==0||i==ACTD-1;
+    return '<div class="col'+(d.c?'':' z')+(i==ACTD-1?' t':'')+'" title="'+d.c+' updates on '+dt.toLocaleDateString("en-GB",{day:"numeric",month:"short"})+'"><u>'+d.c+'</u><i style="height:'+Math.round(d.c/mx*bh)+'px"></i><span>'+(lab?dt.getDate():'&nbsp;')+'</span></div>'}).join("");
   // The three sections are counted once here: the donut and the legend each
   // re-filter the whole letter list, and the Stats page reads the same counts
   // again — every repeat is work for the office PC on every background sync.
   var secN={},secD={};
   src.forEach(function(l){var s=l.section;secN[s]=(secN[s]||0)+1;if(!isOpen(l))secD[s]=(secD[s]||0)+1});
-  // donut
+  // The panel beside the activity chart: an administrator sees the register by section;
+  // a member gets an Open vs Completed analysis of their OWN letters. Member rows come
+  // from data, not src, so the office-wide select cannot widen this personal analysis.
+  var memD=!!USER&&!isAdm(USER.u),mRows=memD?data.filter(function(l){return l.admin==me()}):[];
+  var mOpen=memD?mRows.filter(isOpen):[],mDone=memD?mRows.filter(function(l){return!isOpen(l)}):[];
+  var mLate=mOpen.filter(function(l){return n>dueOf(l)}).length;
+  var keys=memD?["Open","Completed"]:SECS,dTot=memD?mRows.length:tot;
+  $("secTtl").textContent=memD?"My letters: open vs completed":"Letters by section";
   var C=2*Math.PI*54,off=0,seg="";
-  SECS.forEach(function(s){var c=secN[s]||0,len=tot?c/tot*C:0;
+  keys.forEach(function(s){var c=memD?(s=="Open"?mOpen.length:mDone.length):(secN[s]||0),len=dTot?c/dTot*C:0;
     seg+='<circle class="c-'+s+'" cx="70" cy="70" r="54" fill="none" stroke-width="16" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'"/>';off+=len});
-  $("donut").innerHTML='<svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="54" fill="none" stroke="var(--line)" stroke-width="16"/>'+seg+'</svg><div><b>'+tot+'</b><small>letters</small></div>';
-  $("leg").innerHTML=SECS.map(function(s){var a=secN[s]||0,d=secD[s]||0;
+  $("donut").innerHTML='<svg width="140" height="140" viewBox="0 0 140 140"><circle cx="70" cy="70" r="54" fill="none" stroke="var(--line)" stroke-width="16"/>'+seg+'</svg><div><b>'+dTot+'</b><small>'+(memD?"my letters":"letters")+'</small></div>';
+  $("leg").innerHTML=keys.map(function(s){
+    if(memD){var a=s=="Open"?mOpen.length:mDone.length,p=dTot?Math.round(a/dTot*100):0;
+      var note=!dTot?"No letters assigned to you yet":s=="Open"?p+"% of my letters · "+mLate+" overdue":p+"% completion rate";
+      return '<div class="split'+s+'"><p><span><span class="dot"></span>'+s+'</span><span>'+a+'</span></p><div class="meter"><i style="width:'+p+'%"></i></div><small>'+note+'</small></div>'}
+    var a=secN[s]||0,d=secD[s]||0;
     return '<div class="'+s+'"><p><span><span class="dot"></span>'+s+'</span><span>'+a+'</span></p><div class="meter"><i style="width:'+(a?d/a*100:0)+'%"></i></div><small>'+d+' completed, '+(a-d)+' open</small></div>'}).join("");
+  // Seven calendar days, including today. Days 1-2 use the existing DUEIN window;
+  // days 3-6 are upcoming. Closed and already-overdue letters stay out of this list.
+  var dueDays=[];
+  for(var di=0;di<7;di++){var da=t0.getTime()+di*D,rows=open.filter(function(l){var q=dueOf(l);return q>=da&&q<da+D}).sort(function(a,b){return dueOf(a)-dueOf(b)});
+    dueDays.push({a:da,rows:rows,k:di==0?"today":di<=DUEIN?"soon":"upcoming"})}
+  var dueN=[dueDays[0].rows.length,dueDays.slice(1,3).reduce(function(a,d){return a+d.rows.length},0),dueDays.slice(3).reduce(function(a,d){return a+d.rows.length},0)];
+  $("dueSummary").innerHTML=[["today","Due today"],["soon","Due soon"],["upcoming","Upcoming"]].map(function(x,i){return '<span class="'+x[0]+'">'+x[1]+' <b>'+dueN[i]+'</b></span>'}).join("");
+  $("dueTimeline").innerHTML=dueDays.map(function(d,i){var dt=new Date(d.a);
+    return '<div class="due-day due-'+d.k+'"><div class="due-date"><b>'+dt.toLocaleDateString("en-GB",{day:"2-digit",month:"short"})+'</b><span>'+(i==0?"Today":dt.toLocaleDateString("en-GB",{weekday:"short"}))+'</span></div><div class="due-day-items">'+(d.rows.length?d.rows.map(function(l){
+      return '<button type="button" class="item due-letter '+l.section+'" data-id="'+esc(l.id)+'" title="'+esc(l.subject+" · "+l.ref+" · "+l.admin)+'"><span class="dot"></span><span><b>'+esc(l.subject)+'</b><small>'+esc(l.ref)+'</small></span></button>'}).join(""):'<span class="due-none">—</span>')+'</div></div>'}).join("");
+  // This is a personal action queue, not a department analysis: an approver still sees
+  // every letter waiting for their own decision even when the dashboard scope changes.
+  var aq=data.filter(function(l){return l.appr=="Pending"&&l.approver==me()}).sort(function(a,b){return dueOf(a)-dueOf(b)});
+  $("apprCount").textContent=aq.length;
+  $("apprQueue").innerHTML=aq.length?aq.map(function(l){var od=n>dueOf(l),today=!od&&dueOf(l)<t0.getTime()+D;
+    return '<div class="item '+l.section+'" data-id="'+esc(l.id)+'"><div><b>'+esc(l.subject)+'</b><small><span class="dot"></span>'+esc(l.ref)+' · '+esc(l.admin)+'</small></div><div class="aq-action"><span class="'+(od?'late':'wait')+'">'+(od?'Overdue':today?'Due today':fd(dueOf(l)))+'</span><button type="button" class="aq-review">Review</button></div></div>'}).join(""):'<div class="empty">No letters are waiting for your approval.</div>';
   // attention
   var w=open.slice().sort(function(a,b){return a.start-b.start}).slice(0,5);
   $("att").innerHTML=w.length?w.map(function(l){var d=Math.floor((n-l.start)/D);
     return '<div class="item '+l.section+'" data-id="'+l.id+'"><div><b>'+esc(l.subject)+'</b><small><span class="dot"></span>'+l.ref+' · '+esc(l.admin)+'</small></div><span class="'+(n>dueOf(l)?'late':'wait')+'">'+(n>dueOf(l)?'Overdue · ':'')+d+' d</span></div>'}).join(""):'<div class="empty">All letters are completed.</div>';
-  // feed
-  var f=ev.sort(function(a,b){return b.at-a.at}).slice(0,6);
-  $("feed").innerHTML=f.length?f.map(function(e){return '<div class="'+e.s+'"><span class="dot"></span><div><b style="font-weight:600">'+esc(e.x)+'</b><small>'+esc(e.by)+' · '+ago(e.at)+'</small></div></div>'}).join(""):'<div class="empty">No activity yet.</div>';
-  // load
-  var lc=ADMINS.map(function(a){return{a:a,c:open.filter(function(l){return l.admin==a}).length}}),lm=Math.max.apply(null,lc.map(function(x){return x.c}).concat([1]));
-  $("load").innerHTML=lc.map(function(x){return '<div><p><span>'+x.a+'</span><span>'+x.c+'</span></p><div class="meter"><i style="width:'+x.c/lm*100+'%"></i></div></div>'}).join("");
   var al=[];src.forEach(function(l){var od=Math.floor((n-dueOf(l))/D);
-    if(l.appr=="Pending"&&l.approver==me())al.push({l:l,k:0,t:"Approval requested from you",c:"wait"});
     if(l.returned)al.push({l:l,k:0,t:"Returned: "+l.returned.reason,c:"late"});
-    if(isOpen(l)){if(n>dueOf(l)){if(od>=ESC)al.push({l:l,k:1,t:"Escalate to all staff members · "+od+" d overdue",c:"late"});else al.push({l:l,k:2,t:"Reminder: overdue, assigned to "+l.admin,c:"late"})}
-      else if(dueOf(l)-n<D)al.push({l:l,k:3,t:"Due within 24 hours",c:"wait"})}});
+    if(isOpen(l)&&n>dueOf(l)){if(od>=ESC)al.push({l:l,k:1,t:"Escalate to all staff members · "+od+" d overdue",c:"late"});else al.push({l:l,k:2,t:"Reminder: overdue, assigned to "+l.admin,c:"late"})}});
   al.sort(function(x,y){return x.k-y.k});
-  $("esc").innerHTML=al.length?al.slice(0,6).map(function(x){return '<div class="item '+x.l.section+'" data-id="'+x.l.id+'"><div><b>'+esc(x.l.subject)+'</b><small><span class="dot"></span>'+esc(x.l.ref)+' · '+esc(x.l.admin)+'</small></div><span class="'+x.c+'">'+esc(x.t)+'</span></div>'}).join(""):'<div class="empty">No overdue, due-soon or returned letters.</div>';
+  $("esc").innerHTML=al.length?al.slice(0,6).map(function(x){return '<div class="item '+x.l.section+'" data-id="'+x.l.id+'"><div><b>'+esc(x.l.subject)+'</b><small><span class="dot"></span>'+esc(x.l.ref)+' · '+esc(x.l.admin)+'</small></div><span class="'+x.c+'">'+esc(x.t)+'</span></div>'}).join(""):'<div class="empty">No overdue or returned letters.</div>';
 }
+$("actRange").addEventListener("click",function(e){var b=e.target.closest("button[data-days]");if(!b)return;
+  var d=+b.dataset.days;if([7,14,30].indexOf(d)<0||d==ACTD)return;ACTD=d;renderDash()});
 function renderList(){
   var q=$("q").value.toLowerCase(),fs=$("fs").value,ft=$("ft").value;
   alCountMap();
@@ -1313,7 +1346,8 @@ function show(v){
   if(v=="Mem"&&!same){drawPerm();fillResp((pr(me())||{}).resp||"")}
   if(!same)renderActive(v);
   $("ttl").textContent=(T9[LANG]||T9.en)[v];
-  document.querySelectorAll(".nav").forEach(function(b){b.classList.toggle("on",b.dataset.v==v)})
+  document.querySelectorAll(".nav").forEach(function(b){b.classList.toggle("on",b.dataset.v==v)});
+  syncFocus();
 }
 
 function openView(id){
@@ -1942,11 +1976,34 @@ function login2(u){var a=acc(u.u);
 // permissions and preferences
 function applyPerms(){if(!USER)return;var B=document.body.classList,mem=!isAdm(USER.u);B.toggle("noRep",!can("reports"));B.toggle("noLet",!can("letters"));B.toggle("noNewLet",mem||!can("letters"));
   $("xlsBtn").hidden=!can("reports");$("rptPdfBtn").hidden=!can("reports");$("prtBtn").hidden=!can("reports");$("addAccBtn").hidden=!can("users");document.querySelector('.nav[data-v="Stats"]').hidden=!can("analytics");document.querySelector('.nav[data-v="Mem"]').hidden=!can("users");$("esc").parentNode.hidden=!can("alerts")}
+function syncFocus(){
+  var on=!!USER&&acc(USER.u).prefs.dash.banner===false,b=$("focusBtn");
+  document.body.classList.toggle("dashFocus",on);
+  b.hidden=view!="Dash";b.setAttribute("aria-pressed",on?"true":"false");
+  b.textContent=on?"Exit focus":"Focus mode";
+  b.title=(on?"Show the photo banner and return to the full dashboard":"Hide the photo banner and use a compact dashboard")+" (Ctrl+Shift+F)";
+}
 function applyPrefs(){var p=acc(USER.u).prefs,r=document.documentElement,d=p.dash;
   if(p.theme=="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",p.theme);if(p.accent)r.style.setProperty("--brand",p.accent);else r.style.removeProperty("--brand");TZ=p.tz;LANG=p.lang;scope=p.scope;$("scope").value=scope;
-  var X={chart:$("cols").parentNode,donut:$("donut").parentNode.parentNode,esc:$("esc").parentNode,att:$("att").parentNode,feed:$("feed").parentNode,load:$("load").parentNode,banner:document.querySelector(".hero")};
+  var X={chart:$("cols").parentNode,donut:$("donut").parentNode.parentNode,esc:$("esc").parentNode,att:$("att").parentNode,banner:document.querySelector(".hero")};
   for(var k in X)X[k].style.display=d[k]===false?"none":"";
+  syncFocus();
   var t=T9[LANG]||T9.en;document.querySelectorAll(".nav").forEach(function(b){b.firstChild.nodeValue=t[b.dataset.v]+(b.dataset.v=="Notes"?" ":"")});$("newBtn").textContent=t.New;$("out").textContent=t.Out;$("ttl").textContent=t[view]||$("ttl").textContent}
+$("focusBtn").onclick=function(){
+  if(!USER)return;
+  var p=acc(USER.u).prefs;p.dash.banner=p.dash.banner===false;
+  // Use the existing account preference, so the profile's Photo banner switch and
+  // other signed-in browsers agree with this button instead of keeping a second flag.
+  sa();applyPrefs();renderDash();
+};
+// Ctrl/Cmd+Shift+F toggles the dashboard work view without firing while a form or
+// dialog has the keyboard. Reuse the button handler so persistence stays identical.
+document.addEventListener("keydown",function(e){
+  if(!USER||view!="Dash"||e.repeat||!(e.ctrlKey||e.metaKey)||!e.shiftKey||e.altKey||String(e.key).toLowerCase()!="f")return;
+  var t=e.target;if(t&&t.closest&&t.closest("input,textarea,select,[contenteditable=true]"))return;
+  if(document.querySelector("dialog[open]"))return;
+  e.preventDefault();$("focusBtn").click();
+});
 // account page
 function drawAcct(){if(!USER)return;var a=acc(USER.u),m=USER.name,p=pr(m);
   var inf=[["Username",USER.u],["Role",isAdm(USER.u)?"Administrator":"Member"],["Staff ID",mk("staff",p.staff)],["Office",p.office||"-"],["Account status",""],["Email address",mk("mail",p.mail||EM[m])],["Phone number",mk("phone",p.phone)],["Last login",a.prev?fmt(a.prev):"First sign-in"],["This session started",fmt(a.last)],["Account created",fmt(a.created)]];
@@ -3376,21 +3433,44 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vDash .panel h2{display:flex;align-items:center;gap:9px;margin:0 0 16px;font-size:14px;font-weight:800;letter-spacing:-.1px;color:var(--ink)}'
   +'#vDash .panel h2::before{content:"";flex:none;width:4px;height:15px;border-radius:2px;background:linear-gradient(180deg,var(--brand),color-mix(in srgb,var(--brand) 45%,var(--Institution)))}'
   +'#vDash .empty{padding:14px 12px;border:1px dashed color-mix(in srgb,var(--line) 90%,transparent);border-radius:12px;background:var(--soft);text-align:center;font-size:13px}'
-  /* banner */
-  +'#vDash .hero{border-radius:16px;min-height:204px;box-shadow:0 18px 40px -28px rgba(11,27,58,.85)}'
+  /* banner: keep the office identity prominent without spending a third of the screen */
+  +'#vDash .hero{border-radius:16px;min-height:164px;margin-bottom:14px;box-shadow:0 18px 40px -28px rgba(11,27,58,.85)}'
+  +'#vDash .hero>div{padding:23px 28px}'
+  +'#vDash .hero .hsin{font-size:clamp(15px,2vw,20px);line-height:1.4;margin-bottom:8px}'
+  +'#vDash .hero h2{font-size:21px}'
+  +'#vDash .hero p{font-size:13.5px;line-height:1.5}'
+  /* Focus mode reuses the saved Photo banner preference and tightens only the work area. */
+  +'body.dashFocus #focusBtn{color:var(--brand);border-color:color-mix(in srgb,var(--brand) 35%,var(--line));background:color-mix(in srgb,var(--brand) 9%,var(--card))}'
+  +'body.dashFocus #kpis .kpi{padding-top:13px;padding-bottom:12px}'
+  +'body.dashFocus #kpis .kpi b{font-size:28px}'
+  +'body.dashFocus #kpis .kpi span{margin-bottom:5px}'
+  +'body.dashFocus #kpis .kpi em{margin-top:6px}'
+  +'body.dashFocus #vDash .g2>.panel{padding:16px}'
+  +'body.dashFocus #vDash .panel h2{margin-bottom:12px}'
+  +'body.dashFocus #vDash .cols{height:220px;min-height:220px}'
   /* KPI strip: colour-coded accents and a stronger number scale (dashboard + analytics) */
   +'#kpis,#stats .kpis{overflow:hidden}'
-  +'#kpis .kpi,#stats .kpis .kpi{position:relative;padding:20px 22px 19px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 8%,var(--card)),var(--card) 68%)}'
+  +'#kpis{margin-bottom:14px}'
+  +'#kpis .kpi,#stats .kpis .kpi{position:relative;padding:16px 20px 15px;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 8%,var(--card)),var(--card) 68%)}'
   +'#kpis .kpi::before,#stats .kpis .kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}'
   +'#kpis .kpi:nth-child(1){--c:var(--brand)}#kpis .kpi:nth-child(2){--c:var(--warn)}#kpis .kpi:nth-child(3){--c:var(--ok)}#kpis .kpi:nth-child(4){--c:var(--Institution)}'
   +'#stats .kpis .kpi:nth-child(1){--c:var(--ok)}#stats .kpis .kpi:nth-child(2){--c:var(--brand)}#stats .kpis .kpi:nth-child(3){--c:var(--bad)}#stats .kpis .kpi:nth-child(4){--c:var(--warn)}'
   +'#kpis .kpi span,#stats .kpis .kpi span{display:block;margin-bottom:7px;font-size:11px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--mute)}'
-  +'#kpis .kpi b,#stats .kpis .kpi b{font-size:34px;letter-spacing:-1.4px;font-variant-numeric:tabular-nums}'
+  +'#kpis .kpi b,#stats .kpis .kpi b{font-size:32px;letter-spacing:-1.4px;font-variant-numeric:tabular-nums}'
   +'#kpis .kpi em,#stats .kpis .kpi em{display:inline-block;margin-top:8px;padding:2px 9px;border-radius:99px;font-size:11.5px;background:color-mix(in srgb,var(--c) 13%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 26%,transparent)}'
-  /* 14-day activity: plot area with gridlines, gradient bars, per-day values */
+  /* Selectable activity: a compact, stable plot; the side analysis centres beside it */
+  +'#vDash .g2{grid-template-columns:minmax(0,1.8fr) minmax(290px,1fr);gap:14px;margin-bottom:14px}'
   +'#vDash .g2>.panel{display:flex;flex-direction:column}'
-  +'#vDash .g2>.panel>.donutw{margin:auto 0}'
-  +'#vDash .cols{position:relative;flex:1;height:auto;min-height:212px;padding:16px 2px 0;gap:7px;border-bottom:1px solid color-mix(in srgb,var(--line) 92%,transparent);background-image:repeating-linear-gradient(0deg,transparent,transparent calc(25% - 1px),color-mix(in srgb,var(--line) 70%,transparent) calc(25% - 1px) 25%)}'
+  +'#vDash .g2>.panel>.donutw{margin:auto 0;width:100%}'
+  +'#vDash .act-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px 12px;margin-bottom:12px}'
+  +'#vDash .act-head>div:first-child{min-width:0}#vDash .act-head h2{margin:0}'
+  +'#vDash .act-compare{display:flex;flex-wrap:wrap;gap:2px 8px;margin-top:4px;font-size:11.5px;color:var(--mute)}'
+  +'#vDash .act-compare b{color:var(--ink);font-variant-numeric:tabular-nums}'
+  +'#vDash .act-range{display:flex;flex:none;gap:2px;padding:3px;border:1px solid var(--line);border-radius:9px;background:var(--soft)}'
+  +'#vDash .act-range button{border:0;border-radius:6px;padding:5px 8px;background:transparent;color:var(--mute);font-size:11px;font-weight:800;cursor:pointer}'
+  +'#vDash .act-range button[aria-pressed="true"]{background:var(--card);color:var(--brand);box-shadow:0 1px 4px rgba(15,27,61,.12)}'
+  +'#vDash .cols{position:relative;flex:none;height:270px;min-height:270px;padding:16px 2px 0;gap:7px;border-bottom:1px solid color-mix(in srgb,var(--line) 92%,transparent);background-image:repeating-linear-gradient(0deg,transparent,transparent calc(25% - 1px),color-mix(in srgb,var(--line) 70%,transparent) calc(25% - 1px) 25%)}'
+  +'#vDash .cols[data-days="30"]{gap:3px}#vDash .cols[data-days="30"] .col u{font-size:9px}'
   +'#vDash .col u{display:block;order:-1;font:inherit;text-decoration:none;font-size:10.5px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--mute);opacity:.4;transition:opacity .18s ease,color .18s ease}'
   +'#vDash .col i{max-width:26px;flex:none;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,color-mix(in srgb,var(--brand) 78%,var(--card)),var(--brand));opacity:.88;box-shadow:0 5px 12px -7px color-mix(in srgb,var(--brand) 95%,transparent);transition:height .55s cubic-bezier(.2,.8,.2,1),opacity .18s ease}'
   +'#vDash .col.z i{background:var(--line);box-shadow:none}'
@@ -3409,6 +3489,37 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vDash .leg>div:hover{background:color-mix(in srgb,var(--c) 14%,transparent)}'
   +'#vDash .leg p{font-size:13px}'
   +'#vDash .leg small{font-size:11.5px}'
+  /* action lists share one row on wide screens, so the dashboard ends sooner */
+  +'#vDash .dash-lower{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:stretch}'
+  +'#vDash .dash-lower .item>div{min-width:0;flex:1}'
+  +'#vDash .dash-lower .late,#vDash .dash-lower .wait{max-width:48%;white-space:normal;text-align:right;line-height:1.35}'
+  /* seven-day planning timeline and the approver's own quick-action queue */
+  +'#vDash .dash-plan{grid-template-columns:minmax(0,1.45fr) minmax(300px,.75fr);align-items:start}'
+  +'#vDash .due-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:12px}#vDash .due-head h2{margin:0}'
+  +'#vDash .due-summary{display:flex;flex-wrap:wrap;gap:5px}'
+  +'#vDash .due-summary span{padding:3px 7px;border-radius:99px;font-size:10.5px;font-weight:700;color:var(--mute);background:var(--soft);white-space:nowrap}'
+  +'#vDash .due-summary b{font-variant-numeric:tabular-nums;color:var(--ink)}'
+  +'#vDash .due-summary .today{color:var(--bad);background:color-mix(in srgb,var(--bad) 9%,var(--card))}'
+  +'#vDash .due-summary .soon{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--card))}'
+  +'#vDash .due-summary .upcoming{color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--card))}'
+  +'#vDash .queue-count{margin-left:auto;display:grid;place-items:center;min-width:23px;height:23px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--brand) 10%,var(--card));color:var(--brand);font-size:11px;font-variant-numeric:tabular-nums}'
+  +'#vDash .due-timeline{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:start;gap:6px;max-height:260px;overflow:auto;overscroll-behavior:contain;padding-bottom:4px}'
+  +'#vDash .due-day{min-width:0;overflow:hidden;border:1px solid var(--line);border-top:3px solid var(--brand);border-radius:9px;background:var(--soft)}'
+  +'#vDash .due-day.due-today{border-top-color:var(--bad)}#vDash .due-day.due-soon{border-top-color:var(--warn)}'
+  +'#vDash .due-date{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;padding:7px 6px;border-bottom:1px solid var(--line);background:var(--card)}'
+  +'#vDash .due-date b{font-size:10.5px;white-space:nowrap}#vDash .due-date span{font-size:9.5px;color:var(--mute);white-space:nowrap}'
+  +'#vDash .due-day-items{display:grid;gap:4px;padding:5px;min-height:48px}'
+  +'#vDash .due-day .due-letter{width:100%;min-width:0;margin:0;padding:7px 5px;gap:4px;justify-content:flex-start;border:0;border-radius:6px;background:var(--card);text-align:left;color:var(--ink);box-shadow:0 1px 2px rgba(15,27,61,.05)}'
+  +'#vDash .due-day .due-letter:hover{background:color-mix(in srgb,var(--brand) 8%,var(--card))}'
+  +'#vDash .due-letter>span:last-child{min-width:0;flex:1}#vDash .due-letter .dot{width:6px;height:6px;flex:none;margin:4px 0 0}'
+  +'#vDash .due-letter b{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:10.5px;line-height:1.35;overflow-wrap:anywhere}'
+  +'#vDash .due-letter small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:9px;margin-top:3px}'
+  +'#vDash .due-none{display:grid;place-items:center;min-height:35px;color:var(--mute);font-size:11px}'
+  +'#vDash .appr-list{max-height:260px;overflow-y:auto;overscroll-behavior:contain}'
+  +'#vDash .appr-list .item>div:first-child{min-width:0;flex:1}#vDash .appr-list .item b{overflow-wrap:anywhere}'
+  +'#vDash .aq-action{display:flex;flex:none;flex-direction:column;align-items:flex-end;justify-content:center;gap:5px}#vDash .aq-action .late,#vDash .aq-action .wait{font-size:10.5px}'
+  +'#vDash .aq-review{border:0;border-radius:6px;padding:5px 9px;background:color-mix(in srgb,var(--brand) 10%,var(--card));color:var(--brand);font-size:10.5px;font-weight:800;cursor:pointer}'
+  +'body.dashFocus #vDash .due-timeline,body.dashFocus #vDash .appr-list{max-height:220px}'
   /* lists: roomier, hoverable rows */
   +'#vDash .item{margin:0 -10px;padding:12px 10px;border-radius:10px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);transition:background .18s ease}'
   +'#vDash .item:hover{background:color-mix(in srgb,var(--brand) 7%,transparent)}'
@@ -3418,24 +3529,6 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vDash .late,#vDash .wait{font-size:12px;align-self:center;padding:3px 9px;border-radius:99px}'
   +'#vDash .late{background:color-mix(in srgb,var(--bad) 11%,transparent)}'
   +'#vDash .wait{color:var(--mute);background:color-mix(in srgb,var(--mute) 11%,transparent)}'
-  /* feed: timeline rail */
-  +'#vDash .feed{gap:15px}'
-  +'#vDash .feed div{position:relative}'
-  +'#vDash .feed div::before{content:"";position:absolute;left:3px;top:17px;bottom:-15px;width:2px;background:color-mix(in srgb,var(--line) 85%,transparent)}'
-  +'#vDash .feed div:last-child::before{display:none}'
-  +'#vDash .feed .dot{background:var(--c);box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 18%,transparent)}'
-  +'#vDash .feed b{font-size:13px!important}'
-  /* staff load bars */
-  +'#vDash .bar2{gap:15px}'
-  /* the roster is 55 accounts long now: let this one list scroll inside its card so the
-     bottom row stays a tidy three-across instead of two cards of blank space */
-  +'#vDash #load{max-height:360px;overflow-y:auto;padding-right:10px}'
-  +'#vDash #load::-webkit-scrollbar{width:8px}#vDash #load::-webkit-scrollbar-track{background:transparent}'
-  +'#vDash #load::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 30%,transparent);border-radius:8px}'
-  +'#vDash #load:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute) 48%,transparent)}'
-  +'#vDash .bar2 p{font-size:12.5px}'
-  +'#vDash .bar2 .meter{background:color-mix(in srgb,var(--line) 72%,transparent)}'
-  +'#vDash .bar2 .meter i{background:linear-gradient(90deg,color-mix(in srgb,var(--brand) 62%,var(--card)),var(--brand))}'
   +'#vDash .meter i{transition:width .6s cubic-bezier(.2,.8,.2,1)}'
   +'.meter i{transition:width .5s cubic-bezier(.2,.8,.2,1)}'
   /* ---- Analytics: same card language, readable charts, no 55-row walls ---- */
@@ -3492,25 +3585,33 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#vList .filters input:hover,#vList .filters select:hover{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}'
   +'#vList #q{padding-left:34px;background-image:url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%2394a3b8%27 stroke-width=%272%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2711%27 cy=%2711%27 r=%277%27/%3E%3Cpath d=%27m20 20-3.5-3.5%27/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:12px 50%;background-size:15px 15px}'
   +'#vList .panel{border-radius:16px;border-color:color-mix(in srgb,var(--line) 80%,transparent);box-shadow:0 1px 2px rgba(15,27,61,.05),0 16px 34px -28px rgba(15,27,61,.55)}'
-  +'#vList thead th{padding:13px 8px;font-size:12px;font-weight:800;color:var(--ink);background:color-mix(in srgb,var(--brand) 5%,var(--soft));border-bottom:1px solid color-mix(in srgb,var(--line) 90%,transparent);white-space:nowrap}'
-  /* 11 px gutters instead of 14: the nine columns then fit the card at a normal desk
-     width, so the PDF button no longer needs the horizontal scroll to be reachable */
-  +'#vList thead th:first-child,#vList tbody td:first-child{padding-left:16px}'
+  /* Fixed tracks stop ten columns from expanding to their min-content width. On a
+     normal office display every column and the PDF action stay inside the card;
+     below the desktop breakpoint the table keeps a readable scrollable width. */
+  +'#vList .panel.scroll{overflow-x:hidden}'
+  +'#vList table{table-layout:fixed;min-width:0;width:100%}'
+  +'#vList th:nth-child(1){width:8%}#vList th:nth-child(2){width:13%}#vList th:nth-child(3){width:21%}#vList th:nth-child(4){width:7%}#vList th:nth-child(5){width:7%}#vList th:nth-child(6){width:8%}#vList th:nth-child(7){width:9%}#vList th:nth-child(8){width:9%}#vList th:nth-child(9){width:11%}#vList th:nth-child(10){width:7%}'
+  +'#vList thead th{padding:12px 6px;font-size:11.5px;font-weight:800;line-height:1.4;color:var(--ink);background:color-mix(in srgb,var(--brand) 5%,var(--soft));border-bottom:1px solid color-mix(in srgb,var(--line) 90%,transparent);white-space:normal;overflow-wrap:anywhere}'
+  +'#vList thead th:first-child,#vList tbody td:first-child{padding-left:12px}'
   +'#vList thead th:last-child,#vList tbody td:last-child{padding-right:16px;text-align:right}'
   +'#vList th.sk{transition:color .15s ease,background-color .15s ease}'
   +'#vList th.sk:hover{color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--soft))}'
   +'#vList th.sk-on{color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--soft));box-shadow:inset 0 -2px 0 var(--brand)}'
-  +'#vList tbody td{padding:13px 8px;font-size:13.5px;border-bottom:1px solid color-mix(in srgb,var(--line) 62%,transparent);transition:background-color .15s ease}'
-  +'#vList tbody td:first-child{font-size:12.5px;letter-spacing:-.1px}'
+  +'#vList tbody td{padding:13px 6px;font-size:13px;border-bottom:1px solid color-mix(in srgb,var(--line) 62%,transparent);transition:background-color .15s ease}'
+  +'#vList tbody td:first-child{font-size:11.5px;letter-spacing:-.1px;overflow-wrap:anywhere}'
+  +'#vList tbody td:nth-child(3){line-height:1.45;overflow-wrap:anywhere}'
+  +'#vList tbody td:nth-child(7),#vList tbody td:nth-child(8){white-space:nowrap;font-size:11.5px;font-variant-numeric:tabular-nums}'
+  +'#vList tbody td:last-child .btn{padding:7px 10px;font-size:12px}'
   +'#vList tbody tr:last-child td{border-bottom:1px solid transparent}'
   // The serial number is column 1 now, so the bold identifier treatment moves to the reference column.
-  +'#vList tbody td:nth-child(2){font-weight:800;letter-spacing:-.15px;white-space:nowrap}'
+  +'#vList tbody td:nth-child(2){font-size:12px;font-weight:800;letter-spacing:-.15px;white-space:nowrap}'
   +'#vList tbody tr.row:hover td{background:color-mix(in srgb,var(--brand) 6%,var(--soft))}'
-  +'#vList .tag{padding:3px 10px;font-size:11.5px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 24%,transparent)}'
+  +'#vList .tag{padding:3px 7px;font-size:11px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 24%,transparent)}'
   +'#vList #empty{position:relative;padding:38px 20px 40px!important;text-align:center;color:var(--mute);background:repeating-linear-gradient(135deg,transparent,transparent 9px,color-mix(in srgb,var(--line) 30%,transparent) 9px 10px)}'
   +'#vList #empty::before{content:"";display:block;width:40px;height:40px;margin:0 auto 12px;background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%2394a3b8%27 stroke-width=%271.6%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M4 13V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7%27/%3E%3Cpath d=%27M4 13H2.5A1.5 1.5 0 0 1 1 11.5V16a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2v-4.5a1.5 1.5 0 0 0-1.5-1.5H20l-2.4-3.2a1 1 0 0 0-.8-.4H7.2a1 1 0 0 0-.8.4z%27/%3E%3C/svg%3E")}'
   +'#vList .pager{border-top:1px solid color-mix(in srgb,var(--line) 70%,transparent);background:color-mix(in srgb,var(--soft) 55%,transparent)}'
   +'#vList .pbtn{border-radius:9px}'
+  +'@media(max-width:980px){#vList .panel.scroll{overflow-x:auto}#vList table{min-width:860px}}'
   /* Members & Admins Registration: the account table side had never been through the polish pass,
      so it now uses the same card, toolbar and table language as All letters. The registration form
      (.regbox) already carries its own role-aware theme, so only its heading and layout get touched. */
@@ -3641,7 +3742,8 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   +'#login .chk input{accent-color:var(--brand)}'
   +'#login .lbox .btn:active{transform:translateY(0);box-shadow:0 8px 18px rgba(47,91,234,.4)}'
   +'@media(prefers-reduced-motion:reduce){#login .lform *{transition:none!important}}'
-  +'@media(max-width:980px){#kpis .kpi b{font-size:28px}#vDash .cols{min-height:190px}}'
+  +'@media(max-width:980px){#kpis .kpi b{font-size:28px}#vDash .g2,#vDash .dash-lower{grid-template-columns:1fr}#vDash .cols{height:240px;min-height:240px}#vDash .g2>.panel>.donutw{margin:0}}'
+  +'@media(max-width:600px){#kpis{grid-template-columns:1fr}#kpis .kpi{border-right:0;border-bottom:1px solid var(--line)}#kpis .kpi:last-child{border-bottom:0}#vDash .hero{min-height:176px}#vDash .hero>div{padding:20px 18px}#vDash .due-timeline{grid-template-columns:1fr;max-height:none;overflow:visible;padding-bottom:0}#vDash .due-day{display:grid;grid-template-columns:74px minmax(0,1fr)}#vDash .due-date{border-right:1px solid var(--line);border-bottom:0}#vDash .due-day-items{min-height:54px}body.dashFocus #vDash .due-timeline{max-height:none;overflow:visible}#vDash .dash-lower .item{align-items:flex-start;flex-wrap:wrap}#vDash .dash-lower .late,#vDash .dash-lower .wait{max-width:100%;text-align:left}}'
   +'@media(prefers-reduced-motion:reduce){#vDash *{transition:none!important;animation:none!important}}';
   document.head.appendChild(dst);
 
