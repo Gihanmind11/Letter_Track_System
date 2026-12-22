@@ -91,8 +91,15 @@ ok('a letter assigned to a member writes that member a notification',
 ok('it arrives unread for them and queued for upload',
   made.read === false && made.sent === false && n1.calls.saved === 1, { made, calls: n1.calls });
 const n2 = send([Object.assign(notice('r1'), { id: 'r1' })], { n: { assign: false } });
-ok('an officer who muted "Letter assigned or reassigned" is written nothing at all',
-  n2.out.length === 1 && n2.calls.saved === 0, { len: n2.out.length, calls: n2.calls });
+ok('muting assignment popups cannot erase the member’s inbox notification',
+  n2.out.length === 2 && n2.calls.saved === 1 && n2.out[1].to === 'SP/PSC/07' && n2.out[1].read === false,
+  { len: n2.out.length, calls: n2.calls, made: n2.out[1] });
+const n2r = send([], { n: { assign: false } }, 'SP/PSC/07', 'Letter reassigned to you: FRAG-2');
+ok('a reassignment also reaches the member when the retired assignment switch is off',
+  n2r.out.length === 1 && n2r.out[0].to === 'SP/PSC/07' && n2r.out[0].read === false, n2r.out);
+ok('the profile points assignment popup control to Live alerts instead of offering a dead switch',
+  src.indexOf('["assign","Letter assigned or reassigned"]') === -1
+  && src.indexOf('Letter assignments always appear in Notifications. Use Live alerts below') > -1);
 const muteDue = send([], { n: { overdue: false } }, 'SP/PSC/07', 'Letter due soon: FRAG-1');
 ok('the warning before a deadline honours the overdue switch, which is the one that exists',
   muteDue.out.length === 0 && muteDue.calls.saved === 0, muteDue.out);
@@ -112,6 +119,85 @@ ok('an overflowing offline PC keeps the notice it just made and sheds the oldest
   n5.out.length === 2500 && n5.out[n5.out.length - 1].sub === 'New letter assigned: FRAG-1' && !n5.out.some((o) => o.id === 'r0'), { len: n5.out.length });
 ok('the cap sits above the size a snapshot hands an administrator, and the old 200-row shift is gone',
   src.indexOf('outbox.length>2500') > -1 && src.indexOf('outbox.length>200)outbox.shift()') === -1);
+
+// ---- 3. opening the centre acknowledges only the reader's own messages --------
+// The sidebar used to render the list without acknowledging it, leaving the badge unchanged
+// until every row was clicked separately. These checks run the real grouped read function:
+// duplicate stored copies settle together, one upload carries the whole acknowledgement,
+// and an administrator looking at Everyone never alters another officer's delivery trail.
+console.log('\nclient rules — opening the notification centre\n');
+const AL_KEY = fragment('function alKey(o){', 'String((o&&o.body)||"")}', 'notification group key');
+const alKey = new Function(AL_KEY + '; return alKey;')();
+const NGROUPS = fragment('  function ngroups(list){', '\n    return out}', 'notification grouping');
+const groupReal = new Function('gkey', 'isRead', NGROUPS + '; return ngroups;')(alKey, (o) => o.unreadAgain ? false : !!o.read);
+const SETREAD = fragment('  function setRead(g,unread){', 'g.unread=!!unread;g.unreadAgain=unread?n:0}', 'group read state');
+const IN_INBOX = fragment('function inInbox(g){', 'return !g.doneAt&&!g.archivedAt&&!(g.snoozeUntil>Date.now())}', 'active-work predicate');
+const inInboxReal = new Function('Date', IN_INBOX + ';return inInbox;')({ now: () => T });
+const READOWN = fragment('  function readOwn(){', '\n  }', 'read-own acknowledgement');
+const readOwnFn = new Function('outbox', 'noticeRows', 'me', 'ngroups', 'setRead', 'saveGroups', 'rdMark', 'NS', 'nsave', 'saveOb', 'esTitle', '$', 'myUnread', 'alBar', 'alRefresh', 'S',
+  'var NMSG=S.NMSG,NUNDO=S.NUNDO;' + READOWN + '\nreadOwn();S.NMSG=NMSG;S.NUNDO=NUNDO;return myUnread();');
+function acknowledge(rows, chip) {
+  const calls = { marked: [], saved: 0, filterSaved: 0, title: 0, bar: 0, refresh: 0 };
+  const NS = { c: chip || 'all', p: 3 }, S = { NMSG: 'existing message', NUNDO: [] }, bd = { textContent: '9' };
+  const unread = () => groupReal(rows.filter((o) => o && o.to === 'Member 1')).filter((g) => g.unread).length;
+  const setRead = new Function('Date', 'rdMark', SETREAD + ';return setRead;')({ now: () => T }, (k) => calls.marked.push(k));
+  const left = readOwnFn(rows, () => rows, () => 'Member 1', groupReal, setRead, () => calls.saved++, (k) => calls.marked.push(k), NS,
+    () => calls.filterSaved++, () => calls.saved++, () => calls.title++, (id) => id === 'nCnt' ? bd : null,
+    unread, () => calls.bar++, () => calls.refresh++, S);
+  return { rows, calls, NS, S, bd, left };
+}
+const own1 = notice('own-1', DAY, { to: 'Member 1', sub: 'New letter assigned: OWN', body: 'same' });
+const ownTwin = notice('own-twin', DAY - 1000, { to: 'Member 1', sub: 'New letter assigned: OWN', body: 'same' });
+const own2 = notice('own-2', 2 * DAY, { to: 'Member 1', sub: 'Security alert: own', body: 'other' });
+const already = notice('already', DAY, { to: 'Member 1', sub: 'Already read', body: 'done', read: true });
+const other = notice('other', DAY, { to: 'Member 2', sub: 'New letter assigned: OTHER', body: 'not mine' });
+const ack = acknowledge([own1, ownTwin, own2, already, other], 'unread');
+ok('opening Notifications clears every unread group addressed to the signed-in officer',
+  ack.left === 0 && ack.bd.textContent === '' && [own1, ownTwin, own2].every((o) => o.read === true), ack);
+ok('duplicate copies are acknowledged together and uploaded in one save',
+  ack.calls.marked.length === 2 && ack.calls.saved === 1 && ack.calls.title === 1, ack.calls);
+ok('opening Everyone never marks another officer’s notification read',
+  other.read === false, other);
+ok('an Unread chip returns to All instead of opening onto an empty acknowledged list',
+  ack.NS.c === 'all' && ack.NS.p === 1 && ack.calls.filterSaved === 1, ack.NS);
+const quietAck = acknowledge([notice('read', DAY, { to: 'Member 1', read: true })]);
+ok('opening an already-read inbox writes nothing and preserves its status message',
+  quietAck.calls.saved === 0 && quietAck.calls.marked.length === 0 && quietAck.S.NMSG === 'existing message', quietAck);
+ok('the sidebar route performs the acknowledgement before drawing Notifications',
+  src.indexOf('if(v=="Notes"&&NC&&NC.readOwn)NC.readOwn();') > -1);
+ok('opening the centre leaves an Undo trail for exactly the groups it acknowledged',
+  ack.S.NUNDO.length === 2 && ack.S.NUNDO.every((k) => typeof k === 'string'), ack.S.NUNDO);
+
+const STATEGROUP = fragment('  function stateGroup(g,op){', 'else{var ng=ngroups(g.rows)[0];["doneAt","archivedAt","snoozeUntil","pinnedAt"].forEach(function(k){g[k]=ng[k]})}}', 'notification triage state');
+const stateRow = notice('state-1', DAY, { to: 'Member 1', read: true, readAt: T - 5000 });
+const stateGroupReal = (() => {
+  const setRead = new Function('Date', 'rdMark', SETREAD + ';return setRead;')({ now: () => T }, () => {});
+  return new Function('Date', 'ngroups', 'setRead', STATEGROUP + ';return stateGroup;')({ now: () => T }, groupReal, setRead);
+})();
+const stateG = groupReal([stateRow])[0];
+stateGroupReal(stateG, 'unread');
+ok('Mark unread never rolls back the stored read flag or the server-owned readAt evidence',
+  stateRow.read === true && stateRow.readAt === T - 5000 && stateRow.unreadAgain === T && groupReal([stateRow])[0].unread, stateRow);
+stateGroupReal(stateG, 'read');
+ok('reading an unread-again item clears only its new unread marker',
+  stateRow.read === true && stateRow.readAt === T - 5000 && stateRow.unreadAgain === undefined && !groupReal([stateRow])[0].unread, stateRow);
+stateGroupReal(stateG, 'done');
+ok('Done is separate from Read and removes the item from active work',
+  stateRow.doneAt === T && stateRow.read === true && !inInboxReal(stateG), stateRow);
+stateGroupReal(stateG, 'undone');
+stateGroupReal(stateG, 'pin');
+stateGroupReal(stateG, 'snooze');
+ok('Reopen, Pin and Snooze change triage only, not the delivery evidence',
+  stateRow.doneAt === undefined && stateRow.pinnedAt === T && stateRow.snoozeUntil === T + 36e5
+  && stateRow.readAt === T - 5000 && !inInboxReal(stateG), stateRow);
+stateGroupReal(stateG, 'unsnooze');
+stateGroupReal(stateG, 'archive');
+ok('Archive is reversible in the state model and expired snoozes return to Inbox',
+  stateRow.snoozeUntil === undefined && stateRow.archivedAt === T && !inInboxReal(stateG), stateRow);
+stateGroupReal(stateG, 'unarchive');
+stateGroupReal(stateG, 'unpin');
+ok('Unarchive and Unpin restore an ordinary active message',
+  stateRow.archivedAt === undefined && stateRow.pinnedAt === undefined && inInboxReal(stateG), stateRow);
 
 // ---- 4. the two families in the notification centre ----------------------------
 // The chips used to be one flat row of eight, which buried about twenty letter updates under
@@ -142,9 +228,9 @@ ok('every category has a name an officer can read', CATS.every((c) => catNames(c
 ok('Due soon is in the letters family and has its own chip',
   fams.FAM.famLetters.indexOf('due') >= 0 && src.indexOf('chip("due","Due soon")') > -1);
 // The real filter, driven the way the page drives it: passG(g, useCategory, useDelivery).
-const passFactory = new Function('NS', 'ncat', 'FAM', 'scope', PASSG + '\nreturn passG;');
-const passWith = (NSobj, sc) => passFactory(NSobj, cat, fams.FAM, () => sc);
-const NSof = (c, d, t) => ({ c: c || 'all', d: d || 'all', l: '', q: '', t: t || '' });
+const passFactory = new Function('NS', 'ncat', 'FAM', 'scope', 'inInbox', PASSG + '\nreturn passG;');
+const passWith = (NSobj, sc) => passFactory(NSobj, cat, fams.FAM, () => sc, inInboxReal);
+const NSof = (c, d, t) => ({ c: c || 'all', d: d || 'all', l: '', q: '', t: t || '', w: 'inbox', from: '', to: '', sort: 'smart' });
 const grp = (sub, extra) => Object.assign({ rep: { to: 'Admin 4', sub: sub, body: 'x' }, unread: true, at: T, seenAt: 0 }, extra || {});
 ok('a family filter keeps its own categories and refuses the rest',
   passWith(NSof('famLetters'), 'all')(grp('Overdue: A'), true, true)
@@ -188,6 +274,33 @@ ok('the list itself obeys both chip rows at once',
 ok('the old flat chip table is gone and rows use the alert layer names',
   src.indexOf('var CATS=[["all","All"]') === -1 && src.indexOf('catName(ncat(o))') === -1
   && src.indexOf('alCatName(ncat(o))') > -1);
+const dateOnly = (ms) => { const d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const rangeNS = Object.assign(NSof('all'), { from: dateOnly(T - 2 * DAY), to: dateOnly(T - 2 * DAY) });
+ok('the date range includes the whole selected day and excludes its neighbours',
+  passWith(rangeNS, 'mine')(grp('Overdue: RANGE', { at: T - 2 * DAY }), true, true)
+  && !passWith(rangeNS, 'mine')(grp('Overdue: EARLIER', { at: T - 3 * DAY }), true, true)
+  && !passWith(rangeNS, 'mine')(grp('Overdue: LATER', { at: T }), true, true));
+const doneNS = Object.assign(NSof('all'), { w: 'done' });
+ok('workflow filters never use read state as a substitute for Done',
+  passWith(doneNS, 'mine')(grp('Overdue: DONE', { unread: false, doneAt: T }), true, true)
+  && !passWith(doneNS, 'mine')(grp('Overdue: READ ONLY', { unread: false }), true, true)
+  && passWith(NSof('all'), 'mine')(grp('Overdue: READ PENDING', { unread: false }), true, true));
+const NFILTER = fragment('function nfilter(gs){', 'return b.at-a.at})}', 'notification sorting');
+const sortWith = (mode, groups) => {
+  const ns = Object.assign(NSof('all'), { sort: mode });
+  return new Function('NS', 'passG', 'npri', 'ncat', 'alCatName', NFILTER + ';return nfilter;')
+    (ns, () => true, (o) => o.pri || 'normal', cat, catNames)(groups);
+};
+const sortA = grp('Overdue: OLD', { at: T - 3 * DAY, pinnedAt: T });
+const sortB = grp('Security alert: NEW', { at: T, rep: { to: 'Zed', sub: 'Security alert: NEW', body: 'x' } });
+const sortC = grp('New letter assigned: MID', { at: T - DAY, rep: { to: 'Ann', sub: 'New letter assigned: MID', body: 'x' } });
+ok('smart sorting keeps pinned work first, and newest/oldest are real alternatives',
+  sortWith('smart', [sortB, sortC, sortA])[0] === sortA
+  && sortWith('new', [sortA, sortC, sortB]).filter((g) => !g.pinnedAt).map((g) => g.at).join(',') === [T, T - DAY].join(',')
+  && sortWith('old', [sortB, sortA, sortC]).filter((g) => !g.pinnedAt)[0] === sortC);
+ok('recipient and category sorting are available instead of one fixed unread ordering',
+  sortWith('recipient', [sortB, sortC]).filter((g) => !g.pinnedAt)[0] === sortC
+  && src.indexOf('<option value="category">Category</option>') > -1);
 
 // ---- 5. the who-has-not-read rollup ------------------------------------------
 // Admin 1 could already see a delivery label on every row, but only by scrolling everybody's log:
@@ -440,10 +553,10 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const ROLLUI2 = fragment('function drawRoll(all){var e=$("nRoll")', "+'</div>'}", 'roll panels');
 function drawMine(groups, NSobj) {
   const el = { hidden: true, innerHTML: '' };
-  new Function('all', 'NS', '$', 'scope', 'can', 'ncat', 'npri', 'alCatName', 'ageTxt', 'passG', 'esc',
+  new Function('all', 'NS', '$', 'scope', 'can', 'ncat', 'npri', 'alCatName', 'ageTxt', 'passG', 'inInbox', 'esc',
     'rollRows', 'me', 'LASTROLL', 'ROLLALL', 'drawRollPeople', ROLLUI2 + '\ndrawRoll(all);',
   )(groups, NSobj || NSof('all'), (id) => (id === 'nRoll' ? el : null), () => 'mine', () => true, cat,
-    (o) => o.pri || 'normal', (c) => c, ageTxt, passWith(NSobj || NSof('all'), 'mine'), esc,
+    (o) => o.pri || 'normal', (c) => c, ageTxt, passWith(NSobj || NSof('all'), 'mine'), inInboxReal, esc,
     rollRows, () => 'Admin 1', [], false, () => {});
   return el.innerHTML;
 }
@@ -466,9 +579,12 @@ ok('a line names the letter, the kind of thing it is, and how long it has waited
 const Q8 = []; for (let i = 0; i < 8; i++) Q8.push(mineGrp('Overdue: ACC-' + i, { at: T - (9 - i) * DAY }));
 const h8 = drawMine(Q8);
 ok('the queue holds six lines and offers the rest instead of hiding them',
-  (h8.match(/data-open/g) || []).length === 6 && /data-nrollmore/.test(h8) && /Show the other 2 unread item/.test(h8),
+  (h8.match(/data-open/g) || []).length === 6 && /data-nrollmore/.test(h8) && /Show the other 2 pending item/.test(h8),
   { lines: (h8.match(/data-open/g) || []).length });
-const h0 = drawMine([mineGrp('Overdue: ACC-9', { unread: false })]);
+const hRead = drawMine([mineGrp('Overdue: STILL-PENDING', { unread: false })]);
+ok('reading a notification does not make its pending letter work disappear',
+  /STILL-PENDING/.test(hRead) && /data-open/.test(hRead), hRead.slice(0, 160));
+const h0 = drawMine([mineGrp('Overdue: ACC-9', { unread: false, doneAt: T })]);
 ok('an officer with nothing pending is told so, in plain words',
   /Nothing is waiting for you/.test(h0) && h0.indexOf('data-open') === -1, h0.slice(0, 90));
 ok('a member is never handed the per-person control from their own queue',
@@ -476,6 +592,43 @@ ok('a member is never handed the per-person control from their own queue',
   && h3.indexOf('nrollhead') > -1);
 ok('the Mine branch unhides the panel rather than leaving it out of the page',
   MINE.indexOf('ROLLALL=false;e.hidden=false;') > -1, MINE.slice(MINE.length - 260));
+
+console.log('\nnotification centre — triage, history and accessible presentation\n');
+const ROWRENDER = src.slice(src.indexOf('$("nRows").innerHTML=rows.map'), src.indexOf('var st=$("nStat")'));
+const OPENACTION = fragment('function openAction(o,own){', 'return""}', 'explicit notification open action');
+ok('letter and security destinations are explicit keyboard-focusable buttons, not clickable table rows',
+  !/<tr[^>]*data-open/.test(ROWRENDER) && OPENACTION.indexOf('<button') > -1
+  && OPENACTION.indexOf('data-nprof="sec"') > -1);
+ok('Enter activates notification buttons and summaries without a duplicate native click',
+  src.indexOf('$("vNotes").addEventListener("keydown",function(e){') > -1
+  && src.indexOf('if(e.key!="Enter"||e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;') > -1
+  && src.indexOf('e.preventDefault();b.click()') > -1);
+ok('Done, read/unread, pin, snooze and archive actions are rendered for the officer’s own rows',
+  ['data-ndone', 'data-nread', 'data-nact', 'data-nbulk', 'data-nselectall'].every((k) => src.indexOf(k) > -1));
+ok('the mobile presentation becomes stacked cards with labelled fields and visible actions',
+  src.indexOf('#vNotes tbody tr{display:grid') > -1 && src.indexOf('content:attr(data-label)') > -1
+  && src.indexOf('#vNotes thead{display:none}') > -1
+  && src.indexOf('#vNotes table,#vNotes tbody{display:block;width:100%;min-width:0}') > -1);
+ok('live diagnostics and secondary filters are collapsible instead of filling the page',
+  src.indexOf('<details class="panel nlive">') > -1 && src.indexOf('<details class="nfilters"') > -1);
+ok('the ordinary inbox starts with simple read and type controls',
+  src.indexOf('class="nquick"') > -1 && src.indexOf('id="nRead"') > -1
+  && src.indexOf('<select id="nKind"') > -1 && src.indexOf('<option value="all">All types</option>') > -1);
+ok('counted categories, delivery filters and bulk actions stay available inside collapsed sections',
+  src.indexOf('<details class="nadvanced" id="nAdvanced">') > -1
+  && src.indexOf('<details class="nbulkbox" id="nBulkBox">') > -1
+  && src.indexOf('var qr=$("nRead")') > -1 && src.indexOf('var qk=$("nKind")') > -1);
+ok('the simple type select drives the same notification filter state',
+  src.indexOf('if(t.id=="nKind"){NS.c=t.value;NS.p=1;NMSG="";nsave();renderNotes();return}') > -1);
+ok('the client has an authenticated keyset history loader with a bounded duplicate-snapshot walk',
+  src.indexOf('action=notifications&scope=') > -1 && src.indexOf('beforeId=') > -1
+  && src.indexOf('turns>=15') > -1 && src.indexOf('Load older notifications') > -1);
+const MAILCLICK = src.slice(src.indexOf('document.addEventListener("click",function(e){var m=e.target.closest("[data-mail]")'), src.indexOf('function makePdf(l)'));
+const MAILDRAFT = MAILCLICK.slice(0, MAILCLICK.indexOf('if(r)'));
+ok('opening a manual email draft never claims the message was sent',
+  MAILDRAFT.indexOf('o.sent=true') === -1 && MAILDRAFT.indexOf('not been marked as sent') > -1);
+ok('manual email resolves the same profile-first address as the office mailer, including older history',
+  MAILDRAFT.indexOf('mailAddrOf(o.to)') > -1 && MAILDRAFT.indexOf('NC.byId') > -1);
 
 // ---- 9. the Admin 1 email address book --------------------------------------
 // This screen decides whether "email every notification" can reach anybody at all: 48 of the

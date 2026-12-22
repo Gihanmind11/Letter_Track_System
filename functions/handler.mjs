@@ -340,11 +340,30 @@ async function login(body, request, supabase) {
   return json({ ok: true, token, u, name: ur.name, acc: a, t: now, mustChange: !!a.pw_tmp });
 }
 
+// "Delivered" means this officer's own browser collected the notice. Both the live
+// snapshot and an older-history page are a hand-over, so both use this one server-side
+// stamp. An administrator reading Everyone never stamps anybody else's notice, and a
+// failed stamp must never turn an otherwise readable page into an error.
+async function stampHandover(supabase, rows, meName) {
+  const firstSeen = Date.now(), stamped = [];
+  for (const r of rows || []) {
+    const d = r && r.doc;
+    if (!d || d.to !== meName || d.seenAt) continue;
+    d.seenAt = firstSeen;
+    // A legacy row that arrived already read has no trustworthy read time. Leave that
+    // blank rather than inventing evidence; the UI says "read, time not recorded".
+    stamped.push({ id: r.id, at: r.at, doc: d });
+  }
+  if (stamped.length) { try { await dbCall(supabase.from("outbox").upsert(stamped)); } catch { /* a read must not fail over a stamp */ } }
+}
+
 async function snapshot(request, supabase) {
   const s = await sessionOf(request, supabase);
   if (!s) return json({ error: "unauthorized" }, 401);
   const L = await dbCall(supabase.from("letters").select("id,doc").limit(2000));
-  const A = await dbCall(supabase.from("audit").select("id,at,by,lid,ref,t").order("at").order("id").limit(1200));
+  // Apply the newest-first ordering before the cap; ascending order would select only
+  // the oldest activity once the table grows past this payload guard.
+  const A = await dbCall(supabase.from("audit").select("id,at,by,lid,ref,t").order("at", { ascending: false }).order("id", { ascending: false }).limit(1200));
   const K = await dbCall(supabase.from("kv").select("key,doc"));
   const U = await dbCall(supabase.from("users").select("u,name").order("u"));
   const kv = {};
@@ -360,28 +379,13 @@ async function snapshot(request, supabase) {
   // silently never reaches the browser, while the server file still looks fine.
   // The cap is kept as a payload guard, now that it protects the newest rows.
   const S = await dbCall(supabase.from("syslog").select("id,at,by,t").order("at", { ascending: false }).order("id", { ascending: false }).limit(maySeeAll ? 1500 : 2500));
-  const O = await dbCall(supabase.from("outbox").select("id,at,doc").order("at", { ascending: false }).limit(maySeeAll ? 1200 : 2500));
-  // "Delivered" is not something a browser can be trusted to report about itself: the
-  // officer's own PC is the only thing that knows whether this notice ever reached it.
-  // The snapshot IS the hand-over, so the server stamps seenAt here, once, and only on
-  // a notice addressed to the reader — an administrator browsing the whole office log
-  // must never mark someone else's notice delivered or read. A notice with no seenAt
-  // has genuinely not arrived anywhere yet, which is the one fact the office could not
-  // see before. Stamping happens inside a GET, so the row is written back through the
-  // same upsert path any other write uses; failure to stamp must never fail the read.
-  const firstSeen = Date.now();
-  const stamped = [];
-  for (const r of O || []) {
-    const d = r && r.doc;
-    if (!d || d.to !== meName || d.seenAt) continue;
-    d.seenAt = firstSeen;
-    // A notice the server has never seen but already carries read=true is a leftover
-    // from the double-keyed days. Its real read time is unknown, and inventing one now
-    // would be a false record in a system whose whole point is an honest trail, so it
-    // is left blank and shown as "read, time not recorded".
-    stamped.push({ id: r.id, at: r.at, doc: d });
-  }
-  if (stamped.length) { try { await dbCall(supabase.from("outbox").upsert(stamped)); } catch { /* a read must not fail over a stamp */ } }
+  // A member's recipient predicate belongs in the query, BEFORE the cap. Filtering a
+  // capped office-wide result in JavaScript lets several thousand notices for other
+  // officers push this member's own undelivered notice out of the payload entirely.
+  let oq = supabase.from("outbox").select("id,at,doc").order("at", { ascending: false }).order("id", { ascending: false });
+  if (!maySeeAll) oq = oq.contains("doc", { to: meName });
+  const O = await dbCall(oq.limit(maySeeAll ? 1200 : 2500));
+  await stampHandover(supabase, O, meName);
   return json({
     ok: true, t: Date.now(), you: s.u,
     users: U || [],
@@ -395,6 +399,51 @@ async function snapshot(request, supabase) {
     insts: Array.isArray(kv.insts) ? kv.insts : [],
     mem: Array.isArray(kv.mem) ? kv.mem : [],
     set: kv.set && typeof kv.set === "object" ? kv.set : {},
+  });
+}
+
+// Keyset-paginated notification history. The browser's snapshot is deliberately bounded;
+// this endpoint is how "All" becomes the whole retained history instead of only the newest
+// 1200 office rows. Two ordinary indexed predicates replace a fragile OR cursor: first the
+// remaining ids at the cursor timestamp, then older timestamps. No row is skipped when many
+// notices share one millisecond, and every page remains scoped before its limit is applied.
+async function notificationHistory(request, supabase, params) {
+  const s = await sessionOf(request, supabase);
+  if (!s) return json({ error: "unauthorized" }, 401);
+  const U = await dbCall(supabase.from("users").select("u,name").eq("u", s.u).maybeSingle());
+  const meName = (U && U.name) || s.u;
+  const accDoc = await loadAcc(supabase);
+  const everyone = params.get("scope") === "all" && canP(accDoc, s.u, "users");
+  const requested = Number(params.get("limit") || 100);
+  const limit = Number.isFinite(requested) ? Math.max(25, Math.min(200, Math.floor(requested))) : 100;
+  const before = Number(params.get("before") || 0);
+  const beforeId = String(params.get("beforeId") || "").slice(0, 80);
+  if ((before || beforeId) && (!(before > 0) || !beforeId)) return json({ error: "invalid_cursor" }, 400);
+  const base = () => {
+    let q = supabase.from("outbox").select("id,at,doc");
+    if (!everyone) q = q.contains("doc", { to: meName });
+    return q;
+  };
+  let rows = [];
+  if (before > 0) {
+    const at = iso(before);
+    rows = await dbCall(base().eq("at", at).lt("id", beforeId)
+      .order("id", { ascending: false }).limit(limit + 1));
+    if (rows.length <= limit) {
+      const older = await dbCall(base().lt("at", at)
+        .order("at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1 - rows.length));
+      rows = rows.concat(older);
+    }
+  } else {
+    rows = await dbCall(base().order("at", { ascending: false }).order("id", { ascending: false }).limit(limit + 1));
+  }
+  const hasMore = rows.length > limit, page = rows.slice(0, limit), last = page[page.length - 1];
+  await stampHandover(supabase, page, meName);
+  return json({
+    ok: true,
+    scope: everyone ? "all" : "mine",
+    outbox: page.map((r) => r.doc).filter((d) => everyone || (d && d.to === meName)),
+    next: hasMore && last ? { at: ms(last.at), id: String(last.id) } : null,
   });
 }
 
@@ -482,8 +531,8 @@ async function push(body, request, supabase) {
   // Permission checks are made here, not only in the page, because any signed-in
   // user can call this endpoint directly. Loading ACC is skipped when the write
   // needs no gate.
-  const gated = body.letters !== undefined || body.delIds !== undefined
-    || !!(body.docs && (body.docs.set !== undefined || body.docs.em !== undefined || body.docs.insts !== undefined));
+  const gated = body.letters !== undefined || body.delIds !== undefined || body.delOutbox !== undefined
+    || !!(body.docs && (body.docs.set !== undefined || body.docs.em !== undefined || body.docs.insts !== undefined || body.docs.prof !== undefined));
   const accDoc = gated ? await loadAcc(supabase) : null;
   if (body.letters !== undefined) {
     if (!canP(accDoc, caller, "letters")) deny("letters");
@@ -550,6 +599,33 @@ async function push(body, request, supabase) {
       const bad = body.delIds.map(String).filter((x) => !ID_RE.test(x));
       if (bad.length) skipped.push({ part: "delete", why: "bad id", ids: bad.slice(0, 60) });
       if (ok.length) await dbCall(supabase.from("letters").delete().in("id", ok));
+    }
+  }
+  if (body.delOutbox !== undefined) {
+    // Permanent deletion is deliberately narrower than the whole-outbox mirror: an
+    // officer can remove only notices addressed to them, while an account administrator
+    // can clean up office rows. The query is addressed to the requested row keys, so
+    // neither role needs to read or rewrite anybody else's notification history.
+    if (!Array.isArray(body.delOutbox)) deny("delete notifications");
+    else {
+      // Letter ids are clock-based, but notification ids also include srv-/selftest-
+      // and legacy values. Accept the existing outbox's bounded id shape, not ID_RE.
+      const valid = (x) => typeof x === "string" && /^[A-Za-z0-9][A-Za-z0-9._:\/-]{0,59}$/.test(x);
+      const requested = body.delOutbox, bad = requested.filter((x) => !valid(x));
+      const ok = [...new Set(requested.filter(valid))].slice(0, 120);
+      if (bad.length || requested.length > 120) skipped.push({ part: "delete notifications", why: "bad id or past the cap" });
+      if (ok.length) {
+        const targets = await dbCall(supabase.from("outbox").select("id,doc").in("id", ok)) || [];
+        const ur = await dbCall(supabase.from("users").select("name").eq("u", caller).maybeSingle());
+        const meName = ur && ur.name ? String(ur.name) : "", all = canP(accDoc, caller, "users");
+        const allow = targets.filter((r) => all || (r && r.doc && r.doc.to === meName));
+        const blocked = targets.filter((r) => !all && !(r && r.doc && r.doc.to === meName)).map((r) => String(r.id));
+        if (blocked.length) skipped.push({ part: "delete notifications", why: "not permitted", ids: blocked });
+        if (allow.length) {
+          await dbCall(supabase.from("outbox").delete().in("id", allow.map((r) => String(r.id))));
+          await appendSys(supabase, "Deleted " + allow.length + " notification(s)", meName || caller);
+        }
+      }
     }
   }
   if (body.audit !== undefined) {
@@ -1005,6 +1081,7 @@ export async function handleApp({ request, supabase }) {
     if (request.method === "GET") {
       if (q === "ping") return json({ ok: true, t: Date.now() });
       if (q === "snapshot") return await snapshot(request, supabase);
+      if (q === "notifications") return await notificationHistory(request, supabase, params);
       return json({ error: "not_found" }, 404);
     }
     if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405, { allow: "GET, POST" });

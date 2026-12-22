@@ -565,7 +565,7 @@ a.btn{text-decoration:none;display:inline-block}
     <small style="display:block;color:var(--mute);margin-top:8px">General assistant only; it cannot access LetterTrack records. Your message and recent chat context are sent to Google Gemini. Google may use free-tier content to improve its products. Do not enter confidential or personal information. Free-tier quotas and availability are controlled by Google.</small>
   </div>
 </section>
-<section id="vNotes" hidden><div class="panel" style="margin-bottom:16px"><h2>Live delivery</h2><div class="rtgrid"><div class="rtcell" id="rtS"><span class="rtk">Realtime</span><b id="rtSv">Checking&hellip;</b><small id="rtSx"></small></div><div class="rtcell" id="rtM"><span class="rtk">Email</span><b id="rtMv">Off</b><small id="rtMx"></small></div><div class="rtcell" id="rtH"><span class="rtk">Messenger webhook</span><b id="rtHv">Off</b><small id="rtHx"></small></div><div class="rtcell" id="rtD"><span class="rtk">My arrival alerts</span><div class="row2" style="margin:6px 0 0;gap:8px"><button class="btn ghost" id="deskBtn" type="button">Desktop alerts</button><label class="rtchk"><input id="sndTog" type="checkbox">Chime</label></div><small id="rtDx"></small></div></div></div><div class="panel scroll"><table><thead><tr><th>Time</th><th>To</th><th>Message</th><th></th></tr></thead><tbody id="nRows"></tbody></table></div></section>
+<section id="vNotes" hidden><details class="panel nlive"><summary>Live delivery &amp; alert diagnostics</summary><div class="rtgrid"><div class="rtcell" id="rtS"><span class="rtk">Realtime</span><b id="rtSv">Checking&hellip;</b><small id="rtSx"></small></div><div class="rtcell" id="rtM"><span class="rtk">Email</span><b id="rtMv">Off</b><small id="rtMx"></small></div><div class="rtcell" id="rtH"><span class="rtk">Messenger webhook</span><b id="rtHv">Off</b><small id="rtHx"></small></div><div class="rtcell" id="rtD"><span class="rtk">My arrival alerts</span><div class="row2" style="margin:6px 0 0;gap:8px"><button class="btn ghost" id="deskBtn" type="button">Desktop alerts</button><label class="rtchk"><input id="sndTog" type="checkbox">Chime</label></div><small id="rtDx"></small></div></div></details><div class="panel scroll"><table aria-label="Notifications"><thead><tr><th>Time</th><th>To</th><th>Message</th><th>Actions</th></tr></thead><tbody id="nRows"></tbody></table></div></section>
 <section id="vTeam" hidden>
  <div class="panel"><h2>Staff Members<div class="tmseg" role="group" aria-label="Directory layout"><button id="tmCards" class="on" type="button" aria-pressed="true">Cards</button><button id="tmTable" type="button" aria-pressed="false">Table</button></div><span id="tmCount"></span></h2>
   <div class="tmtools">
@@ -797,7 +797,9 @@ var LKEY={refNo:function(l){return String(l.refNo||l.ref||"").toLowerCase()},sub
 var B3={r:null,s:null,c:null,raf:0,on:false,mx:0,my:0,items:[],pts:null,last:0};
 var PL=[["users","User management"],["letters","Letter management"],["analytics","Analytics access"],["alerts","Escalation and alert management"],["reports","Reports and export"],["settings","System settings"],["backup","Backup and restore"],["sign","Sign and approve letters"],["delete","Delete letters"]];
 var DP=[["chart","Activity chart"],["donut","Section chart"],["esc","Escalations panel"],["att","Waiting the longest"],["banner","Photo banner"]];
-var NP=[["assign","Letter assigned or reassigned"],["approval","Approval requests and decisions"],["overdue","Overdue and due-soon letters"],["security","Security alerts"]];
+// Assignment notices are mandatory inbox records. Popups, sound and quiet hours are
+// controlled together in Live alerts instead of a switch that can erase the record.
+var NP=[["approval","Approval requests and decisions"],["overdue","Overdue and due-soon letters"],["security","Security alerts"]];
 var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Chat:"AI assistant",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Chat:"AI සහායක",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
 var ROUTE={"ගිණුම්":"Admin 4","විභාග":"Admin 3","ආයතන":"Admin 2"},KW={"ගිණුම්":/fee|refund|salary|payment|fund|bill/i,"විභාග":/exam|result|hall|marks|timetable/i,"ආයතන":/board|mou|visit|meeting|partner/i};
 var ADMINS=["Admin 1","Admin 2","Admin 3","Admin 4","Admin 5","Admin 6","Admin 7","Admin 8","Admin 9"],NORECV={"Admin 1":1},SECS=["ගිණුම්","විභාග","ආයතන"],PRE={"ගිණුම්":"ACC","විභාග":"EXM","ආයතන":"INS"};
@@ -1090,12 +1092,11 @@ function letterFull(l){var p=["Full details of the letter assigned to you:"];
   p.push("Open LetterTrack to view or update this letter.");
   return p.join("\n")}
 function notify(to,sub,body,lid){if(!to)return;
-  // The mute switch is looked up through alCat, the same function that files the notice under a
-  // chip and decides its tier. Until now notify() carried its own copy of the prefix rules, which
-  // is how a subject could end up muted under one name and displayed under another. "account" and
-  // "system" have no switch to honour, so they always arrive, and alPref maps a category onto the
-  // switch that actually stores it.
-  if(typeof USERS!="undefined"){var nu=USERS.filter(function(x){return x.name==to})[0];if(nu){var nk=alCat({sub:sub});if(nk=="account"||nk=="system")nk="";if(nk&&acc(nu.u).prefs.n[alPref(nk)]===false)return}}outbox.push({id:Date.now()+"-"+Math.random().toString(36).slice(2,8),at:Date.now(),to:to,sub:sub,body:body,read:to==me(),sent:false,lid:lid});
+  // Filing and alerting use the same category rules. Assignment and lifecycle notices are
+  // mandatory records: a popup/sound preference must never erase the only message that tells
+  // a member a letter is waiting. Other legacy switches still control record creation, while
+  // the Live alerts panel independently controls interruptions for every category.
+  if(typeof USERS!="undefined"){var nu=USERS.filter(function(x){return x.name==to})[0];if(nu){var nk=alCat({sub:sub});if(nk=="account"||nk=="system")nk="";if(nk&&nk!="assign"&&acc(nu.u).prefs.n[alPref(nk)]===false)return}}outbox.push({id:Date.now()+"-"+Math.random().toString(36).slice(2,8),at:Date.now(),to:to,sub:sub,body:body,read:to==me(),sent:false,lid:lid});
   // The cap used to shed outbox[0] unconditionally, which is precisely how a notice that
   // never reached the server could vanish from the only PC that held it. It now sheds the
   // OLDEST row the server already has (sent, or read), so the copy left behind is a
@@ -1656,8 +1657,12 @@ function setMailHint(){var e=$("emHint");if(e)e.textContent=MAILEN?"Notification
 buildEmGrid();
 var eg=$("emGrid");if(eg)eg.addEventListener("input",function(e){EM[e.target.dataset.em]=e.target.value.trim();try{localStorage.setItem("lt_em",JSON.stringify(EM))}catch(x){}if(API){Q.dc.em=1;qSave();pushSoon()}});
 document.addEventListener("click",function(e){var m=e.target.closest("[data-mail]"),r=e.target.closest("[data-read]");
-  if(m){var o=outbox.filter(function(x){return x.id==m.dataset.mail})[0],to=o&&EM[o.to];if(!to){m.textContent="No email saved";m.disabled=true;return}
-    o.sent=true;saveOb();renderNotes();window.location.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(o.sub)+"&body="+encodeURIComponent(o.body)}
+  if(m){var o=NC&&NC.byId?NC.byId(m.dataset.mail):outbox.filter(function(x){return x.id==m.dataset.mail})[0],ma=o?mailAddrOf(o.to):{a:""},to=ma.a;
+    if(!to){m.textContent="No email saved";m.disabled=true;toast("No email address is saved for this officer.","bad");return}
+    // Opening a mail draft is not delivery. Only the office mail server may claim sent=true;
+    // this manual route resolves profile first, exactly like that server, and leaves the trail alone.
+    toast("Email draft opened using "+ma.from+". It has not been marked as sent.","info");
+    window.location.href="mailto:"+encodeURIComponent(to)+"?subject="+encodeURIComponent(o.sub)+"&body="+encodeURIComponent(o.body)}
   if(r){var q=outbox.filter(function(x){return x.id==r.dataset.read})[0];if(q){q.read=true;saveOb();renderNotes()}}
   if(!m&&!r){var op=e.target.closest("[data-open]");if(op){var o=outbox.filter(function(x){return x.id==op.dataset.open})[0];if(o){var t=data.filter(function(l){return o.lid?String(l.id)==String(o.lid):(l.ref&&o.sub.indexOf(l.ref)>-1)})[0];if(t)openView(t.id)}}}});
 
@@ -2174,7 +2179,7 @@ function drawPerm(){var a=acc(USER.u),cu=can("users");
 function drawPref(){var p=acc(USER.u).prefs;$("prTheme").value=p.theme;$("prLang").value=p.lang;
   $("prTz").innerHTML=["Asia/Colombo","Asia/Kolkata","Asia/Dubai","Asia/Singapore","UTC","Europe/London","America/New_York"].map(function(z){return'<option'+(z==p.tz?' selected':'')+'>'+z+'</option>'}).join("");
   $("prScope").innerHTML=$("scope").innerHTML;$("prScope").value=p.scope;
-  $("prNot").innerHTML=NP.map(function(x){return'<label class="chk"><input type="checkbox" data-pn="'+x[0]+'"'+(p.n[x[0]]===false?'':' checked')+'>'+x[1]+'</label>'}).join("");
+  $("prNot").innerHTML='<p style="margin:0 0 10px;color:var(--mute);font-size:12.5px">Letter assignments always appear in Notifications. Use Live alerts below to control their popups and sound.</p>'+NP.map(function(x){return'<label class="chk"><input type="checkbox" data-pn="'+x[0]+'"'+(p.n[x[0]]===false?'':' checked')+'>'+x[1]+'</label>'}).join("");
   $("prDash").innerHTML=DP.map(function(x){return'<label class="chk"><input type="checkbox" data-pd="'+x[0]+'"'+(p.dash[x[0]]===false?'':' checked')+'>'+x[1]+'</label>'}).join("");
   drawAlerts()}
 function drawAct(){var all=can("users");$("actAllBox").hidden=!all;var sh=all&&$("actAll").checked;
@@ -3257,6 +3262,11 @@ function diffLetters(prev){var now=Date.now();
 /* ---- sidebar routing ---- */
 function navTo(v){
   if(v=="Mem"&&!(USER&&can("users"))){show("Team");toast("Only accounts with the Users permission can manage accounts.","bad");return}
+  // Opening the centre is the officer's acknowledgement of everything addressed to them.
+  // The centre owns the grouped read write, so duplicate stored copies, the local read overlay,
+  // the server upload, tab title and alert banner all move together. An administrator looking
+  // at Everyone still acknowledges only their own notices, never somebody else's delivery trail.
+  if(v=="Notes"&&NC&&NC.readOwn)NC.readOwn();
   show(v)}
 
 /* ---- first-login password gate ---- */
@@ -3825,14 +3835,24 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   // s stays null until the office picks a side, so the scope can default to what the account
   // is allowed to see: an admin keeps the whole delivery log they had before, a member opens
   // on their own inbox.
-  var NS={s:null,c:"all",q:"",p:1,n:25,d:"all",l:"",lref:"",t:""},LASTG=[],LASTROLL=[],CURR=[],NMSG="";
+  var NS={s:null,c:"all",q:"",p:1,n:25,d:"all",l:"",lref:"",t:"",w:"inbox",from:"",to:"",sort:"smart"},LASTG=[],LASTROLL=[],CURR=[],NMSG="",NUNDO=[],NSEL={};
   var ROLLALL=false;   // the rollup shows eight people until the office asks for the rest
+  // Older pages stay outside outbox: applySnap() must not mistake them for stranded local
+  // rows and upload the whole retained archive again. Their explicit edits use the same
+  // authenticated push contract, in small batches, when saveGroups() is called.
+  var NH={scope:"",rows:[],next:null,started:false,more:true,busy:false,error:""};
   try{var sv=JSON.parse(localStorage.getItem("lt_nsc")||"null");
     if(sv&&typeof sv=="object"){NS.s=sv.s=="all"||sv.s=="mine"?sv.s:null;NS.c=String(sv.c||"all");
       NS.d=sv.d=="wait"||sv.d=="undel"?sv.d:"all";
       NS.t=sv.t&&typeof sv.t=="string"?sv.t.slice(0,60):"";
+      NS.w=["inbox","done","snoozed","archived","all"].indexOf(sv.w)>-1?sv.w:"inbox";
+      NS.from=/^\d{4}-\d{2}-\d{2}$/.test(sv.from||"")?sv.from:"";NS.to=/^\d{4}-\d{2}-\d{2}$/.test(sv.to||"")?sv.to:"";
+      NS.sort=["smart","new","old","recipient","category"].indexOf(sv.sort)>-1?sv.sort:"smart";
       NS.n=[10,25,50,100,100000].indexOf(+sv.n)>-1?+sv.n:25}}catch(e){}
   function scope(){return NS.s||(can("users")?"all":"mine")}
+  function noticeRows(){return outbox.concat(NH.rows)}
+  function resetHistory(sc){if(NH.scope==sc)return;NH={scope:sc,rows:[],next:null,started:false,more:true,busy:false,error:""};NSEL={}}
+  function inInbox(g){return !g.doneAt&&!g.archivedAt&&!(g.snoozeUntil>Date.now())}
   // Two families. An officer opening this panel is asking one of two questions - "what happened
   // to my letters?" or "is my account all right?" - and in this office's live log the security and
   // account notices outnumber the letter updates about twenty to one, so the old flat row of eight
@@ -3845,7 +3865,7 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   // chip counted the whole family and read 119 next to an Accounts chip of 50.
   var FAM={famLetters:["assign","approval","due","overdue"],famSecurity:["security","account","system"]};
   var FAMLAB={famLetters:"Formal letter updates",famSecurity:"Security alerts"};
-  function nsave(){try{localStorage.setItem("lt_nsc",JSON.stringify({s:NS.s,c:NS.c,n:NS.n,d:NS.d,t:NS.t}))}catch(e){}}
+  function nsave(){try{localStorage.setItem("lt_nsc",JSON.stringify({s:NS.s,c:NS.c,n:NS.n,d:NS.d,t:NS.t,w:NS.w,from:NS.from,to:NS.to,sort:NS.sort}))}catch(e){}}
   // Grouping, category and tier are the alert layer's own questions, answered once in
   // alKey/alCat/alPri so a line here, the bell on a letter and the toast can never sort the
   // same notice into three different places.
@@ -3863,24 +3883,30 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     if(ks.length>600)ks.sort(function(a,b){return RD[a]-RD[b]})
       .slice(0,ks.length-400).forEach(function(x){delete RD[x]});
     try{localStorage.setItem("lt_nsread",JSON.stringify(RD))}catch(e){}}
-  function isRead(o){return !!o.read||!!RD[gkey(o)]}
+  // Mark unread is a new acknowledgement state, not an attempt to rewrite history. The
+  // original server-owned readAt stays exactly where it was; unreadAgain only says the
+  // officer has deliberately returned this message to their own unread work queue.
+  function isRead(o){return o&&o.unreadAgain?false:!!o.read||!!RD[gkey(o)]}
   // The badge counts messages, not stored copies, so one notice the log holds six times
-  // does not read as six unread items.
-  function myUnread(){var m=me(),g={};outbox.forEach(function(o){
+  // does not read as six unread items. Explicitly loaded history joins the same count.
+  function myUnread(){var m=me(),g={};noticeRows().forEach(function(o){
     if(!o||o.to!=m||isRead(o))return;g[gkey(o)]=1});return Object.keys(g).length}
   // Category comes from the subject the app already writes, so nothing new has to be
   // stored for an old notice to land in the right tab.
   function ncat(o){return alCat(o)}
   function npri(o){return alPri(o)}
-  function nscope(){if(scope()=="all")return outbox.slice();
-    var m=me();return outbox.filter(function(o){return o&&o.to==m})}
+  function nscope(){var sc=scope();resetHistory(sc);var rows=noticeRows();if(sc=="all")return rows.slice();
+    var m=me();return rows.filter(function(o){return o&&o.to==m})}
   function ngroups(list){var g={},out=[];
     list.forEach(function(o){if(!o||typeof o!="object")return;
       var k=gkey(o),e=g[k],t=new Date(o.at).getTime()||0;
       // The rows are held by reference, not by id: the twin copies of a notice share one id
       // in the snapshot, so an id lookup would only ever reach the first of them.
-      if(!e){e=g[k]={key:k,rows:[],n:0,rep:o,at:t,unread:false,sent:false,pushed:false,seenAt:0,readAt:0,reminders:0,sentAt:0,mailErr:"",mailSkip:"",noMail:""};out.push(e)}
+      if(!e){e=g[k]={key:k,rows:[],n:0,rep:o,at:t,unread:false,sent:false,pushed:false,seenAt:0,readAt:0,reminders:0,sentAt:0,mailErr:"",mailSkip:"",noMail:"",doneAt:0,archivedAt:0,snoozeUntil:0,pinnedAt:0,unreadAgain:0};out.push(e)}
       e.rows.push(o);e.n++;if(!isRead(o))e.unread=true;
+      e.doneAt=Math.max(e.doneAt,Number(o.doneAt)||0);e.archivedAt=Math.max(e.archivedAt,Number(o.archivedAt)||0);
+      e.snoozeUntil=Math.max(e.snoozeUntil,Number(o.snoozeUntil)||0);e.pinnedAt=Math.max(e.pinnedAt,Number(o.pinnedAt)||0);
+      e.unreadAgain=Math.max(e.unreadAgain,Number(o.unreadAgain)||0);
       // The trail is gathered over every copy of the message: a notice the log still
       // holds twice reports seenAt on only one of the two rows, and reading the first
       // one alone would call a delivered notice undelivered.
@@ -3899,6 +3925,29 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
       // The newest copy carries the current flags, so it is the one whose text is shown.
       if(t>e.at){e.at=t;e.rep=o}});
     return out}
+  function setRead(g,unread){var n=Date.now();g.rows.forEach(function(o){
+    if(unread){o.unreadAgain=n}else{o.read=true;delete o.unreadAgain}});
+    if(!unread)rdMark(g.key);g.unread=!!unread;g.unreadAgain=unread?n:0}
+  function stateGroup(g,op){var n=Date.now();g.rows.forEach(function(o){
+    if(op=="read"||op=="unread")return;
+    var key=op=="done"||op=="undone"?"doneAt":op=="archive"||op=="unarchive"?"archivedAt":op=="pin"||op=="unpin"?"pinnedAt":"snoozeUntil";
+    if(op=="done"||op=="archive"||op=="pin")o[key]=n;
+    else if(op=="snooze")o[key]=n+36e5;
+    else delete o[key]});
+    if(op=="read"||op=="unread")setRead(g,op=="unread");
+    else{var ng=ngroups(g.rows)[0];["doneAt","archivedAt","snoozeUntil","pinnedAt"].forEach(function(k){g[k]=ng[k]})}}
+  function pushHistory(rows){var batches=[];for(var i=0;i<rows.length;i+=400)batches.push(rows.slice(i,i+400));
+    return batches.reduce(function(p,batch){return p.then(function(){return api("/functions/v1/app?action=push",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"push",letters:[],outbox:batch})})
+      .then(function(r){return r.json()}).then(function(j){if(!j||!j.ok)throw new Error("not_saved")})})},Promise.resolve())
+      .catch(function(){toast("The older-history change could not reach the server. It remains on this screen; try again before closing the tab.","bad")})}
+  function saveGroups(gs){var cur=[],old=[];gs.forEach(function(g){g.rows.forEach(function(o){
+    if(outbox.indexOf(o)>-1){if(cur.indexOf(o)<0)cur.push(o)}else if(old.indexOf(o)<0)old.push(o)})});
+    if(cur.length)saveOb();else try{localStorage.setItem("lt_outbox",JSON.stringify(outbox))}catch(e){}
+    if(old.length&&API)pushHistory(old)}
+  function selectedGroups(){var all=ngroups(nscope());return all.filter(function(g){return NSEL[g.key]&&g.rep.to==me()})}
+  function applyBulk(op){var gs=selectedGroups();if(!gs.length){NMSG="Select one of your messages first.";renderNotes();return}
+    gs.forEach(function(g){stateGroup(g,op)});saveGroups(gs);NSEL={};NUNDO=[];
+    NMSG=gs.length+" message"+(gs.length==1?"":"s")+" updated.";NS.p=1;renderNotes();try{alBar();esTitle()}catch(e){}}
   // One predicate for three jobs: what the list shows, what every chip number promises, and what
   // the per-person rollup counts. useCat/useDlv/useTo say whether that dimension is applied, because
   // a control never filters on its own dimension — so a number is exactly what would appear if the
@@ -3908,6 +3957,14 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
   // scope that row is hidden, and a persisted NS.d nobody could see or change was quietly
   // filtering an officer's own list down to nothing.
   function passG(g,useCat,useDlv,useTo){var q=NS.q.trim().toLowerCase();
+    // Workflow state is deliberately independent of read state. Opening the centre may
+    // acknowledge an item, but only Done removes it from the active work list.
+    if(NS.w=="inbox"&&!inInbox(g))return false;
+    if(NS.w=="done"&&!g.doneAt)return false;
+    if(NS.w=="snoozed"&&!(g.snoozeUntil>Date.now()))return false;
+    if(NS.w=="archived"&&!g.archivedAt)return false;
+    if(NS.from){var lo=new Date(NS.from+"T00:00:00").getTime();if(isFinite(lo)&&g.at<lo)return false}
+    if(NS.to){var hi=new Date(NS.to+"T23:59:59.999").getTime();if(isFinite(hi)&&g.at>hi)return false}
     // The bell on a letter row sends the officer here: one letter's alerts, nothing else.
     if(NS.l&&String(g.rep.lid||"")!=String(NS.l))return false;
     // The rollup's name is a filter like any other, so a chip beside it counts that person's
@@ -3933,6 +3990,11 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     if(q&&(String(g.rep.to)+" "+String(g.rep.sub)+" "+String(g.rep.body)).toLowerCase().indexOf(q)<0)return false;
     return true}
   function nfilter(gs){return gs.filter(function(g){return passG(g,true,true,true)}).sort(function(a,b){
+      var apin=a.pinnedAt?0:1,bpin=b.pinnedAt?0:1;if(apin!=bpin)return apin-bpin;
+      if(NS.sort=="new")return b.at-a.at;
+      if(NS.sort=="old")return a.at-b.at;
+      if(NS.sort=="recipient")return String(a.rep.to).localeCompare(String(b.rep.to))||b.at-a.at;
+      if(NS.sort=="category")return alCatName(ncat(a.rep)).localeCompare(alCatName(ncat(b.rep)))||b.at-a.at;
       var au=a.unread?0:1,bu=b.unread?0:1;if(au!=bu)return au-bu;
       var ap=npri(a.rep)=="urgent"?0:1,bp=npri(b.rep)=="urgent"?0:1;if(ap!=bp)return ap-bp;
       return b.at-a.at})}
@@ -3971,10 +4033,27 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     var panel=document.querySelector("#vNotes .panel.scroll");if(!panel||!panel.parentNode)return null;
     e=document.createElement("div");e.className="panel ntools";e.id="nTools";
     e.innerHTML='<div class="nbar"><div class="nseg" id="nScope"></div>'
-      +'<input id="nQ" type="search" placeholder="Search name, subject or message" autocomplete="off" aria-label="Search notifications">'
-      +'<button class="btn ghost" id="nAll" type="button">Mark all read</button></div>'
-      +'<div class="nchips" id="nTabs"></div>'
-      +'<div class="nchips" id="nDlv" hidden></div>'
+      +'<input id="nQ" type="search" placeholder="Search notifications" autocomplete="off" aria-label="Search notifications">'
+      +'<button class="btn ghost" id="nAll" type="button">Mark filtered read</button></div>'
+      +'<p class="nrule"><b>Read</b> clears the badge · <b>Done</b> clears pending work.</p>'
+      +'<div class="nquick"><div class="nseg" id="nRead"></div>'
+      +'<label class="nkind">Type<select id="nKind" aria-label="Notification type">'
+      +'<option value="all">All types</option><option value="famLetters">All letter updates</option>'
+      +'<option value="assign">Assigned</option><option value="approval">Approvals</option><option value="due">Due soon</option><option value="overdue">Overdue</option>'
+      +'<option value="famSecurity">All security alerts</option><option value="security">Security</option><option value="account">Accounts</option><option value="system">System</option>'
+      +'</select></label></div>'
+      +'<details class="nadvanced" id="nAdvanced"><summary>Categories, dates &amp; sorting</summary>'
+      +'<div class="nchips" id="nTabs"></div><div class="nchips" id="nDlv" hidden></div>'
+      +'<details class="nfilters" id="nFilters"><summary>Status, date range and sort</summary><div class="nfiltergrid">'
+      +'<label>Status<select id="nWork"><option value="inbox">Inbox · active work</option><option value="done">Done</option><option value="snoozed">Snoozed</option><option value="archived">Archived</option><option value="all">Everything</option></select></label>'
+      +'<label>From<input id="nFrom" type="date"></label><label>To<input id="nTo" type="date"></label>'
+      +'<label>Sort<select id="nSort"><option value="smart">Pinned, unread and urgent</option><option value="new">Newest first</option><option value="old">Oldest first</option><option value="recipient">Recipient</option><option value="category">Category</option></select></label>'
+      +'<button class="btn ghost" id="nReset" type="button">Reset filters</button></div></details></details>'
+      +'<details class="nbulkbox" id="nBulkBox"><summary>Select &amp; bulk actions</summary><div class="nbulk" id="nBulk"><button class="btn ghost" type="button" data-nselectall="1">Select filtered</button><span id="nSel">None selected</span>'
+      +'<button class="btn ghost" type="button" data-nbulk="read">Read</button><button class="btn ghost" type="button" data-nbulk="unread">Unread</button>'
+      +'<button class="btn ghost" type="button" data-nbulk="done">Done</button><button class="btn ghost" type="button" data-nbulk="pin">Pin</button>'
+      +'<button class="btn ghost" type="button" data-nbulk="snooze">Snooze 1 hour</button><button class="btn ghost" type="button" data-nbulk="archive">Archive</button>'
+      +'<button class="btn ghost" type="button" data-nclear="1">Clear selection</button></div></details>'
       +'<div class="nrollwrap" id="nRoll" hidden></div><div class="nstat" id="nStat"></div>';
     panel.parentNode.insertBefore(e,panel);
     $("nQ").value=NS.q;
@@ -3982,12 +4061,14 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     $("nAll").onclick=function(){
       // Every unread group in the current filter, not just this page — otherwise the button
       // would clear 25 lines and leave the rest of a six-page log counting against the badge.
-      var gs=CURR.filter(function(g){return g.unread});
-      gs.forEach(function(g){g.rows.forEach(function(o){o.read=true});rdMark(g.key)});
+      var gs=CURR.filter(function(g){return g.unread&&g.rep.to==me()});
+      gs.forEach(function(g){setRead(g,false)});NUNDO=gs.map(function(g){return g.key});
       NMSG=gs.length?gs.length+" unread message"+(gs.length==1?"":"s")+" marked read."
         :NS.c=="unread"?"Nothing unread here.":"Nothing unread in this filter.";
-      if(gs.length)saveOb();
-      renderNotes()};
+      if(gs.length)saveGroups(gs);
+      renderNotes();try{alBar();esTitle()}catch(e){}};
+    $("nReset").onclick=function(){NS.c="all";NS.q="";NS.d="all";NS.l="";NS.lref="";NS.t="";NS.w="inbox";NS.from="";NS.to="";NS.sort="smart";NS.p=1;NSEL={};NMSG="Filters reset.";NUNDO=[];
+      $("nQ").value="";nsave();renderNotes()};
     return e}
   // Who has not read, in one screenful instead of a scroll through everybody's log. Everything on
   // these lines comes off the delivery trail the server already wrote: an unread group carrying a
@@ -4017,7 +4098,7 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     // An action list, not a log: ordered by what needs doing rather than by when it arrived,
     // because Monday's assignment matters more than today's security notice. Each line goes
     // straight to the letter; the notices with no letter behind them go to their own chip instead.
-    var ts=all.filter(function(g){return g.unread&&passG(g,true,true,false)}),
+    var ts=all.filter(function(g){return inInbox(g)&&passG(g,true,true,false)}),
         K={overdue:0,due:1,approval:2,assign:3,security:4,account:5,system:6},nowT=Date.now();
     ts.sort(function(a,b){var ka=K[ncat(a.rep)],kb=K[ncat(b.rep)];
       if(ka!=kb)return ka-kb;
@@ -4036,10 +4117,10 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
       :'<div class="nrollrow nempty">Nothing is waiting for you'
         +(NS.q?' matching “'+esc(NS.q)+'”':all.length?" in this filter":"")+'.</div>';
     e.innerHTML='<div class="nroll"><div class="nrollhead"><b>Waiting for you</b><span>'
-      +(ts.length?ts.length+" unread, most urgent first"+(old?" · oldest "+ageTxt(nowT-old):"")
-        :"Nothing unread"+(all.length?" in this filter":""))+'</span></div>'+rows+'</div>'
+      +(ts.length?ts.length+" pending, most urgent first"+(old?" · oldest "+ageTxt(nowT-old):"")
+        :"Nothing pending"+(all.length?" in this filter":""))+'</span></div>'+rows+'</div>'
       +(ts.length>lim2?'<div class="nroll"><button type="button" class="nrollmore" data-nrollmore="1">'
-        +"Show the other "+(ts.length-lim2)+" unread item"+(ts.length-lim2==1?"":"s")+"</button></div>":"");
+        +"Show the other "+(ts.length-lim2)+" pending item"+(ts.length-lim2==1?"":"s")+"</button></div>":"");
     return}
   function drawRollPeople(all){var e=$("nRoll");
     e.hidden=false;
@@ -4104,6 +4185,11 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
       // only way back out, so it stays lit while NS.l is set. The drill-down is deliberately
       // not saved to lt_nsc: it is a look at one letter, not a preference to inherit tomorrow.
       if(NS.l)chips.innerHTML+='<div class="ngrp"><button type="button" class="nchip on" data-nlclear="1" title="Show every notification again">Letter '+esc(NS.lref||NS.l)+" ✕</button></div>";
+    // The ordinary view needs only two read filters and one type select. The counted chip rows
+    // remain inside More filters for detailed office searches, but no longer fill the first screen.
+    var qr=$("nRead");if(qr)qr.innerHTML=[["all","All"],["unread","Unread"]].map(function(x){
+      return'<button type="button" class="nbtn'+(NS.c==x[0]?" on":"")+'" data-nc="'+x[0]+'">'+x[1]+"</button>"}).join("");
+    var qk=$("nKind");if(qk)qk.value=NS.c=="unread"?"all":NS.c;
     // The delivery chips only make sense over everybody's notices; on the Mine scope
     // everything in the list has been delivered by definition.
     var dv=$("nDlv");
@@ -4119,6 +4205,10 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
           +[["all","Everything"],["wait","Waiting to be read"],["undel","Not delivered"]].map(function(x){
             var n=x[0]=="all"?dBase.length:x[0]=="wait"?nw:nd;
             return'<button type="button" class="nchip'+(NS.d==x[0]?" on":"")+'" data-nd="'+x[0]+'">'+x[1]+(n?"<i>"+n+"</i>":"")+"</button>"}).join("")}}
+    var wv=$("nWork"),fv=$("nFrom"),tv=$("nTo"),sv2=$("nSort");if(wv)wv.value=NS.w;if(fv)fv.value=NS.from;if(tv)tv.value=NS.to;if(sv2)sv2.value=NS.sort;
+    var scount=all.filter(function(g){return NSEL[g.key]&&g.rep.to==me()}).length,se=$("nSel");
+    if(se)se.textContent=scount?scount+" selected":"None selected";
+    document.querySelectorAll("#nBulk [data-nbulk],#nBulk [data-nclear]").forEach(function(b){b.disabled=!scount});
     drawRoll(all);
     var ab=$("nAll");if(ab)ab.hidden=scope()!="mine"}
   function npager(total,pg,pages,start,rows,dup){
@@ -4132,10 +4222,50 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     h+='<label class="psel">Per page <select data-npp="1">'+[10,25,50,100,100000].map(function(n){
       return'<option value="'+n+'"'+(NS.n==n?" selected":"")+">"+(n>1000?"All":n)+"</option>"}).join("")+"</select></label>";
     if(dup)h+='<span class="ndupnote">The delivery log holds '+dup+" extra copies of the messages on this page - they are folded into the "+String.fromCharCode(215)+"N counts here.</span>";
-    if(NMSG)h+='<span class="nmsg">'+esc(NMSG)+"</span>";
+    if(NUNDO.length)h+='<button type="button" class="btn ghost" data-nundo="1">Undo read</button>';
+    if(API)h+='<button type="button" class="btn ghost" data-nhist="1"'+((NH.busy||!NH.more)?" disabled":"")+'>'+(NH.busy?"Loading…":NH.more?"Load older notifications":"All retained history loaded")+'</button>'
+      +(NH.error?'<span class="nerr">'+esc(NH.error)+"</span>":NH.started&&NH.rows.length?'<span class="nhcount">'+NH.rows.length+" older row"+(NH.rows.length==1?"":"s")+" loaded</span>":"");
+    if(NMSG)h+='<span class="nmsg" role="status">'+esc(NMSG)+"</span>";
     return h}
   // The tab title is driven by the same overlay-adjusted count as the nav badge.
   esTitle=function(){try{var n=USER?myUnread():0;document.title=(n?"("+n+") ":"")+"Letter Progress Tracker"}catch(e){}};
+  function histKey(o){return String(o&&o.id)+"@"+(Number(o&&o.at)||0)+"@"+gkey(o)}
+  function loadHistory(){if(!API||NH.busy||!NH.more)return;var sc=scope();resetHistory(sc);NH.busy=true;NH.error="";renderNotes();
+    var added=0,turns=0;
+    function page(){if(sc!=scope()||!NH.more||turns>=15)return Promise.resolve();
+      var q="/functions/v1/app?action=notifications&scope="+encodeURIComponent(sc)+"&limit=200";
+      if(NH.started&&NH.next)q+="&before="+encodeURIComponent(NH.next.at)+"&beforeId="+encodeURIComponent(NH.next.id);
+      turns++;return api(q).then(function(r){return r.json().then(function(j){if(!r.ok||!j||!j.ok)throw new Error((j&&j.error)||"history_failed");
+        var have={};noticeRows().forEach(function(o){have[histKey(o)]=1});
+        var fresh=(j.outbox||[]).filter(function(o){return o&&o.id!=null&&!have[histKey(o)]});
+        fresh.forEach(function(o){NH.rows.push(o);have[histKey(o)]=1});added+=fresh.length;NH.started=true;NH.next=j.next||null;NH.more=!!j.next;
+        // The first pages normally duplicate the bounded snapshot. Continue through those
+        // copies in one click until genuinely older rows arrive (bounded to 15 requests).
+        if(!added&&NH.more)return page()})})}
+    page().then(function(){if(sc!=scope())return;
+      if(added){readOwn();NMSG=added+" older notification row"+(added==1?"":"s")+" loaded. Your unread count was acknowledged; pending work is unchanged."}
+      else NMSG=NH.more?"No new rows on this history page. Continue to look further back.":"All retained notification history is now loaded."})
+      .catch(function(){NH.error="Older history could not be loaded. Your current notifications are still available."})
+      .then(function(){if(sc==scope()){NH.busy=false;renderNotes()}})}
+  function stateBadges(g){var h="";
+    if(g.pinnedAt)h+='<span class="nstate pin">Pinned</span>';
+    if(g.doneAt)h+='<span class="nstate">Done '+fmt(g.doneAt)+"</span>";
+    if(g.snoozeUntil>Date.now())h+='<span class="nstate warn">Snoozed until '+fmt(g.snoozeUntil)+"</span>";
+    if(g.archivedAt)h+='<span class="nstate">Archived</span>';
+    return h}
+  function openAction(o,own){if(o.lid)return'<button class="btn ghost" data-open="'+o.id+'" type="button">Open letter</button>';
+    if(own&&(ncat(o)=="security"||ncat(o)=="account"))return'<button class="btn ghost" data-nprof="sec" type="button">Open security</button>';
+    return""}
+  function rowActions(g,i){var o=g.rep,own=o.to==me(),h=openAction(o,own);
+    if(!own)return h||'<span class="nmute">Read only</span>';
+    h+='<button class="btn ghost" data-ndone="'+i+'" type="button">'+(g.doneAt?"Reopen":"Done")+"</button>";
+    h+='<details class="nmore"><summary class="btn ghost">More</summary><div class="nmenu">'
+      +'<button type="button" data-nread="'+i+'">'+(g.unread?"Mark read":"Mark unread")+"</button>"
+      +'<button type="button" data-nact="'+(g.pinnedAt?"unpin":"pin")+'" data-ng="'+i+'">'+(g.pinnedAt?"Unpin":"Pin")+"</button>"
+      +'<button type="button" data-nact="'+(g.snoozeUntil>Date.now()?"unsnooze":"snooze")+'" data-ng="'+i+'">'+(g.snoozeUntil>Date.now()?"Return to inbox":"Snooze 1 hour")+"</button>"
+      +'<button type="button" data-nact="'+(g.archivedAt?"unarchive":"archive")+'" data-ng="'+i+'">'+(g.archivedAt?"Unarchive":"Archive")+"</button>"
+      +(nact(o,g)?'<div class="nmail">'+nact(o,g)+"</div>":"")+"</div></details>";
+    return h}
   var _rn=renderNotes;
   renderNotes=function(){
     _rn();                       // keeps the tab title and the live delivery cells current
@@ -4151,23 +4281,27 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     // Counted over the filtered list, not the whole log, because the note says "the messages on
     // this page" and the ×N chips the officer can see are exactly the ones in front of them.
     var dup=0;gs.forEach(function(g){if(g.n>1)dup+=g.n-1});
-    $("nRows").innerHTML=rows.map(function(g,i){var o=g.rep;
-      return'<tr class="nrow p-'+npri(o)+(g.unread?" nunread":"")+'"'+(o.lid?' data-open="'+o.id+'" style="cursor:pointer" title="Open this letter"':"")+">"
-        +"<td>"+fmt(o.at)+"</td>"
-        +"<td>"+esc(o.to)+(o.to==me()?'<span class="nyou">you</span>':"")
+    $("nRows").innerHTML=rows.map(function(g,i){var o=g.rep,own=o.to==me();
+      return'<tr class="nrow p-'+npri(o)+(g.unread?" nunread":"")+(g.doneAt?" ndone":"")+(g.archivedAt?" narchived":"")+'">'
+        +'<td data-label="Time">'+(own?'<input class="nsl" type="checkbox" data-nsl="'+i+'" aria-label="Select '+esc(o.sub)+'"'+(NSEL[g.key]?" checked":"")+'>':"")+fmt(o.at)+"</td>"
+        +'<td data-label="To">'+esc(o.to)+(own?'<span class="nyou">you</span>':"")
           +'<div class="ncat">'+esc(alCatName(ncat(o)))+" · "+(npri(o)=="urgent"?"Urgent":"Normal")+dlvOf(g)+mailOf(g)+"</div></td>"
-        +"<td><b>"+esc(o.sub)+"</b>"+(g.n>1?'<span class="ndup" title="'+g.n+' stored copies of this message are folded into this one line. The office server used to write every notice it created under a second row key as well, so notices from before 5 November can show several copies of one delivery.">×'+g.n+"</span>":"")
-          +(g.unread?"":'<span class="nread">read ✓</span>')
+        +'<td data-label="Message"><b>'+esc(o.sub)+"</b>"+(g.n>1?'<span class="ndup" title="'+g.n+' stored copies of this message are folded into this one line.">×'+g.n+"</span>":"")
+          +(g.unread?'<span class="nunreadtag">Unread</span>':'<span class="nread">read ✓</span>')+stateBadges(g)
           +'<br><span class="nbody">'+esc(o.body)+"</span></td>"
-        +'<td style="white-space:nowrap">'+nact(o,g)
-          +(g.unread&&o.to==me()?' <button class="btn ghost" data-nread="'+i+'" type="button">Mark read</button>':"")
-          +"</td></tr>"}).join("")
+        +'<td data-label="Actions" class="nactions">'+rowActions(g,i)+"</td></tr>"}).join("")
       ||'<tr><td colspan="4" class="empty">'+(NS.q?'No notification matches “'+esc(NS.q)+'”.':
         NS.t&&scope()=="all"?'Nothing for '+esc(NS.t)+' in this filter.':"Nothing in this filter.")+"</td></tr>";
     var st=$("nStat");if(st)st.innerHTML=npager(gs.length,pg,pages,start,rows,dup)};
+  // Keep Enter activation explicit for the centre's native buttons and disclosure summaries.
+  // Preventing the key's default action means a browser's own activation cannot fire a second click.
+  $("vNotes").addEventListener("keydown",function(e){
+    if(e.key!="Enter"||e.repeat||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return;
+    var b=e.target.closest&&e.target.closest("button,summary");if(!b||b.disabled)return;
+    e.preventDefault();b.click()});
   document.addEventListener("click",function(e){var t=e.target,b;
     if(!t.closest)return;
-    if((b=t.closest("[data-ns]"))){NS.s=b.getAttribute("data-ns");NS.p=1;NMSG="";nsave();renderNotes();return}
+    if((b=t.closest("[data-ns]"))){NS.s=b.getAttribute("data-ns");NS.p=1;NMSG="";NUNDO=[];NSEL={};nsave();renderNotes();return}
     if((b=t.closest("[data-nc]"))){NS.c=b.getAttribute("data-nc");NS.p=1;NMSG="";nsave();renderNotes();return}
     if((b=t.closest("[data-nd]"))){NS.d=b.getAttribute("data-nd");NS.p=1;NMSG="";nsave();renderNotes();return}
     if((b=t.closest("[data-nlclear]"))){NS.l="";NS.lref="";NS.p=1;NMSG="";renderNotes();return}
@@ -4180,35 +4314,68 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     if((b=t.closest("[data-ntoclear]"))){NS.t="";NS.p=1;NMSG="Showing everybody again.";nsave();renderNotes();return}
     if((b=t.closest("[data-nrollmore]"))){ROLLALL=!ROLLALL;NS.p=1;renderNotes();return}
     if((b=t.closest("[data-nread]"))){var g=LASTG[+b.getAttribute("data-nread")];
-      if(g){g.rows.forEach(function(o){o.read=true});rdMark(g.key);
-        NMSG="Marked read.";saveOb();renderNotes()}return}
+      if(g){var un=!g.unread;setRead(g,un);NUNDO=un?[]:[g.key];NMSG=un?"Marked unread. The original read time is still kept.":"Marked read.";saveGroups([g]);renderNotes();try{alBar();esTitle()}catch(e){}}return}
+    if((b=t.closest("[data-ndone]"))){var gd=LASTG[+b.getAttribute("data-ndone")];
+      if(gd){stateGroup(gd,gd.doneAt?"undone":"done");saveGroups([gd]);NUNDO=[];NMSG=gd.doneAt?"Marked done. Read status and the letter itself are unchanged.":"Returned to the active work list.";renderNotes()}return}
+    if((b=t.closest("[data-nact]"))){var ga=LASTG[+b.getAttribute("data-ng")],op=b.getAttribute("data-nact");
+      if(ga){stateGroup(ga,op);saveGroups([ga]);NUNDO=[];NMSG=op=="snooze"?"Snoozed for one hour.":op=="unsnooze"?"Returned to the active work list.":"Notification updated.";renderNotes()}return}
+    if((b=t.closest("[data-nundo]"))){var ug=NUNDO.map(grp).filter(function(g){return g&&g.rep.to==me()});
+      ug.forEach(function(g){setRead(g,true)});if(ug.length)saveGroups(ug);NUNDO=[];NMSG=ug.length?"Restored as unread. The server’s original read evidence was not changed.":"Nothing left to undo.";renderNotes();try{alBar();esTitle()}catch(e){}return}
+    if((b=t.closest("[data-nprof]"))){navTo("Prof");var pb=document.querySelector('#pTabs [data-pt="'+b.getAttribute("data-nprof")+'"]');if(pb)pb.click();return}
+    if((b=t.closest("[data-nhist]"))){loadHistory();return}
+    if((b=t.closest("[data-nbulk]"))){applyBulk(b.getAttribute("data-nbulk"));return}
+    if((b=t.closest("[data-nselectall]"))){var sg=CURR.filter(function(g){return g.rep.to==me()});sg.forEach(function(g){NSEL[g.key]=1});NMSG=sg.length?sg.length+" filtered message"+(sg.length==1?"":"s")+" selected.":"There are no messages of yours in this filter.";renderNotes();return}
+    if((b=t.closest("[data-nclear]"))){NSEL={};NMSG="Selection cleared.";renderNotes();return}
     if((b=t.closest("[data-npg]"))){var v=b.getAttribute("data-npg"),pages=Math.max(1,Math.ceil(nfilter(ngroups(nscope())).length/NS.n));
       NS.p=v=="prev"?Math.max(1,NS.p-1):v=="next"?Math.min(pages,NS.p+1):+v;NMSG="";renderNotes();return}});
   // A select commits on change, not on click: reading NS.n from the click handler would take
   // the value the control had before the office picked a new one.
-  document.addEventListener("change",function(e){var b=e.target.closest&&e.target.closest("[data-npp]");
-    if(b){NS.n=[10,25,50,100,100000].indexOf(+b.value)>-1?+b.value:25;NS.p=1;NMSG="";nsave();renderNotes()}});
+  document.addEventListener("change",function(e){var t=e.target,b=t.closest&&t.closest("[data-npp]");
+    if(b){NS.n=[10,25,50,100,100000].indexOf(+b.value)>-1?+b.value:25;NS.p=1;NMSG="";nsave();renderNotes();return}
+    if(t.id=="nKind"){NS.c=t.value;NS.p=1;NMSG="";nsave();renderNotes();return}
+    if(t.id=="nWork"){NS.w=t.value;NS.p=1;NMSG="";nsave();renderNotes();return}
+    if(t.id=="nFrom"||t.id=="nTo"){NS[t.id=="nFrom"?"from":"to"]=t.value;NS.p=1;NMSG=NS.from&&NS.to&&NS.from>NS.to?"The From date is after the To date. Reset or correct the range.":"";nsave();renderNotes();return}
+    if(t.id=="nSort"){NS.sort=t.value;NS.p=1;NMSG="";nsave();renderNotes();return}
+    var sl=t.closest&&t.closest("[data-nsl]");if(sl){var g=LASTG[+sl.getAttribute("data-nsl")];if(g){if(sl.checked)NSEL[g.key]=1;else delete NSEL[g.key]}renderNotes()}});
   // The alert layer works through this one handle. "Read" has a single meaning because the
   // toast, the banner and the bell all ask this same isRead; marking read from a toast uses
   // the same group-wide write as the row's own button, so both copies in the delivery log
   // stop counting against the badge together; and a bell click uses focus to open the centre
   // filtered to that letter instead of dumping the officer onto the whole log.
   function grp(k){var gs=ngroups(nscope());for(var i=0;i<gs.length;i++)if(gs[i].key==k)return gs[i];return null}
+  function readOwn(){
+    // Read every message addressed to this officer, regardless of the current page or chip.
+    // Filtering through nscope() would be wrong here: an administrator on Everyone must not
+    // mark the whole office read, and a member on an Unread chip still has all of their groups
+    // available before that chip is applied. Done/archived/snoozed states are not touched.
+    var m=me(),gs=ngroups(noticeRows().filter(function(o){return o&&o.to==m})).filter(function(g){return g.unread});
+    if(!gs.length)return;
+    gs.forEach(function(g){setRead(g,false)});NUNDO=gs.map(function(g){return g.key});
+    NMSG=gs.length+" unread message"+(gs.length==1?"":"s")+" marked read. Pending work is unchanged.";
+    // Otherwise a previously selected Unread chip would open onto an empty list immediately
+    // after acknowledging it. Keep the other filters and scope exactly as the officer left them.
+    if(NS.c=="unread"){NS.c="all";NS.p=1;nsave()}
+    saveGroups(gs);esTitle();
+    var bd=$("nCnt");if(bd)bd.textContent=myUnread()||"";
+    try{alBar()}catch(e){}try{alRefresh()}catch(e){}
+  }
   NC={
     isRead:isRead,
+    readOwn:readOwn,
+    byId:function(id){return noticeRows().filter(function(o){return o&&String(o.id)==String(id)})[0]},
     mark:function(o){if(!o||typeof o!="object")return;
       var g=grp(gkey(o));
-      if(g){g.rows.forEach(function(x){x.read=true});rdMark(g.key)}
-      else{o.read=true;rdMark(gkey(o))}
-      NMSG="Marked read.";saveOb();esTitle();
+      if(g){setRead(g,false);NUNDO=[g.key];saveGroups([g])}
+      else{o.read=true;delete o.unreadAgain;rdMark(gkey(o));saveOb()}
+      NMSG="Marked read. Pending work is unchanged.";esTitle();
       var bd=$("nCnt");if(bd)bd.textContent=myUnread()||"";
       renderNotes();try{alBar()}catch(e){}},
     focus:function(lid,ref){if(!lid)return;
-      NS.l=String(lid);NS.lref=String(ref||"");NS.c="all";NS.s="mine";NS.p=1;
+      NS.l=String(lid);NS.lref=String(ref||"");NS.c="all";NS.w="all";NS.s="mine";NS.p=1;
       NMSG="Showing the alerts filed against this letter.";nsave();
       try{navTo("Notes")}catch(e){}
       renderNotes()},
-    clear:function(){NS.l="";NS.lref="";NS.p=1;NMSG="";renderNotes()}
+    clear:function(){NS.l="";NS.lref="";NS.p=1;NMSG="";NUNDO=[];renderNotes()}
   };
   var st=document.createElement("style");
   st.textContent="#vNotes .ntools{padding:14px 16px;margin-bottom:14px}"
@@ -4279,10 +4446,50 @@ function gateSubmit(){var g=PWGATE;if(!g)return;var d=$("dGate");
     +"#vNotes .ntask.k-overdue,#vNotes .ntask.k-returned{background:color-mix(in srgb,var(--bad) 4%,transparent)}"
     +"@media (max-width:860px){#vNotes .nrollrow{grid-template-columns:110px 44px 1fr;}"
       +"#vNotes .nrollrow .nrage{grid-column:3;justify-self:end}}"
-    +"#vNotes .nbody{color:var(--mute);white-space:pre-line}"
+    +"#vNotes .nbody{color:var(--mute);white-space:pre-line;overflow-wrap:anywhere}"
     +"#vNotes .ndupnote,#vNotes .nmsg{font-size:12px;color:#92400e}"
-    +"#vNotes .nmsg{color:var(--ok)}"
-    +"@media(max-width:760px){#vNotes #nQ{flex-basis:100%;min-width:0}}";
+    +"#vNotes .nmsg{color:var(--ok)}#vNotes .nerr{color:var(--bad);font-size:12px}#vNotes .nhcount{font-size:12px}"
+    +"#vNotes .nlive{margin-bottom:14px;padding:0}#vNotes .nlive>summary{cursor:pointer;padding:14px 18px;font-size:13px;font-weight:800;color:var(--ink)}"
+    +"#vNotes .nlive>.rtgrid{padding:0 16px 16px}#vNotes .nlive>summary::before{display:none}"
+    +"#vNotes .nrule{flex-basis:100%;margin:0;color:var(--mute);font-size:12px;line-height:1.5}"
+    +"#vNotes .nquick{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:10px}"
+    +"#vNotes .nkind{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:var(--mute)}"
+    +"#vNotes .nkind select{width:auto;min-width:175px;margin:0}"
+    +"#vNotes .nadvanced,#vNotes .nbulkbox{margin-top:10px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--brand) 2%,var(--card))}"
+    +"#vNotes .nadvanced>summary,#vNotes .nbulkbox>summary{cursor:pointer;padding:9px 12px;font-size:12.5px;font-weight:800;color:var(--ink)}"
+    +"#vNotes .nadvanced>#nTabs,#vNotes .nadvanced>#nDlv{margin:4px 12px 10px}"
+    +"#vNotes .nadvanced>.nfilters{margin:10px 12px 12px}"
+    +"#vNotes .nbulkbox>.nbulk{margin:0;padding:0 12px 12px;border-top:0}"
+    +"#vNotes .nfilters{margin-top:12px;border:1px solid var(--line);border-radius:11px;background:color-mix(in srgb,var(--brand) 2%,var(--card))}"
+    +"#vNotes .nfilters>summary{cursor:pointer;padding:9px 12px;font-size:12.5px;font-weight:800;color:var(--ink)}"
+    +"#vNotes .nfiltergrid{display:grid;grid-template-columns:minmax(160px,1.4fr) repeat(2,minmax(135px,1fr)) minmax(180px,1.4fr) auto;gap:10px;align-items:end;padding:0 12px 12px}"
+    +"#vNotes .nfiltergrid label{font-size:11px;color:var(--mute);font-weight:700}#vNotes .nfiltergrid input,#vNotes .nfiltergrid select{margin-top:4px;width:100%;min-width:0}"
+    +"#vNotes .nbulk{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:11px;padding-top:11px;border-top:1px solid var(--line)}"
+    +"#vNotes .nbulk span{font-size:12px;color:var(--mute);margin-right:auto}#vNotes .nbulk button:disabled{opacity:.45;cursor:not-allowed}"
+    +"#vNotes .nsl{width:auto;margin:0 8px 0 0;vertical-align:middle;accent-color:var(--brand)}"
+    +"#vNotes .nstate,#vNotes .nunreadtag{display:inline-block;margin-left:7px;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--mute) 10%,transparent);color:var(--mute);font-size:10.5px;font-weight:700}"
+    +"#vNotes .nstate.pin{color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent)}#vNotes .nstate.warn{color:#92400e;background:#fef3c7}"
+    +"#vNotes .nunreadtag{color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,transparent)}"
+    +"#vNotes .nactions{white-space:normal!important;min-width:190px}#vNotes .nactions>.btn{margin:0 4px 4px 0}"
+    +"#vNotes .nmore{display:inline-block;position:relative;vertical-align:top}#vNotes .nmore>summary{list-style:none;cursor:pointer;display:inline-block;margin-bottom:4px}"
+    +"#vNotes .nmore>summary::-webkit-details-marker{display:none}#vNotes .nmore[open]>summary{border-color:var(--brand);color:var(--brand)}"
+    +"#vNotes .nmenu{position:absolute;right:0;z-index:20;min-width:190px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:11px;box-shadow:0 14px 32px rgba(15,27,61,.18);text-align:left}"
+    +"#vNotes .nmenu>button{display:block;width:100%;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}"
+    +"#vNotes .nmenu>button:hover{background:color-mix(in srgb,var(--brand) 8%,var(--card));color:var(--brand)}#vNotes .nmail{padding:7px 8px 2px;border-top:1px solid var(--line);margin-top:5px}"
+    +"#vNotes .nmute{font-size:11.5px;color:var(--mute)}#vNotes tr.ndone .nbody,#vNotes tr.narchived .nbody{color:color-mix(in srgb,var(--mute) 75%,transparent)}"
+    +"#vNotes button:focus-visible,#vNotes summary:focus-visible,#vNotes input:focus-visible,#vNotes select:focus-visible{outline:3px solid color-mix(in srgb,var(--brand) 30%,transparent);outline-offset:2px}"
+    +"@media(max-width:1050px){#vNotes .nfiltergrid{grid-template-columns:repeat(2,minmax(0,1fr))}#vNotes .nfiltergrid .btn{width:100%}}"
+    +"@media(max-width:760px){#vNotes #nQ{flex-basis:100%;min-width:0}#vNotes .panel.scroll{max-height:none;min-height:0;overflow:visible;padding:0;background:transparent;border:0;box-shadow:none}"
+      +"#vNotes table,#vNotes tbody{display:block;width:100%;min-width:0}#vNotes thead{display:none}#vNotes tbody{display:grid;gap:10px}"
+      +"#vNotes tbody tr{display:grid;grid-template-columns:minmax(0,1fr);padding:9px 13px;border:1px solid var(--line);border-radius:13px;background:var(--card);box-shadow:0 5px 18px -15px rgba(15,27,61,.6)}"
+      +"#vNotes tbody td,#vNotes tbody td:first-child,#vNotes tbody td:nth-child(2),#vNotes tbody td:last-child{display:block;padding:6px 0;border:0;white-space:normal;font-size:12.5px;color:var(--ink)}"
+      +"#vNotes tbody td::before{content:attr(data-label);display:block;margin-bottom:3px;color:var(--mute);font-size:9.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase}"
+      +"#vNotes tbody td:first-child{font-variant-numeric:tabular-nums}#vNotes tbody td:last-child{padding-top:8px;border-top:1px solid var(--line)}"
+      +"#vNotes tbody tr:hover td{background:transparent}#vNotes .nactions{min-width:0}#vNotes .nmenu{position:static;box-shadow:none;margin:3px 0 7px;min-width:0}"
+      +"#vNotes .nrollrow{grid-template-columns:minmax(0,1fr) auto}#vNotes .nrollrow .nrparts{grid-column:1/-1}#vNotes .nrollrow .nrage{grid-column:1/-1;justify-self:start}"
+      +"#vNotes .ntask{grid-template-columns:minmax(0,1fr) auto}#vNotes .ntask .ntkind{grid-column:1/-1}#vNotes .ntask .ntwhat b,#vNotes .ntask .ntwhat small{white-space:normal}"
+      +"#vNotes .nbulk{align-items:stretch}#vNotes .nbulk span{flex-basis:100%;margin:0}#vNotes .nbulk .btn{flex:1 1 auto}}"
+    +"@media(max-width:420px){#vNotes .nfiltergrid{grid-template-columns:1fr}#vNotes .nbar .nseg,#vNotes .nquick .nseg{width:100%}#vNotes .nbar .nbtn,#vNotes .nquick .nbtn{flex:1}#vNotes .nkind{width:100%}#vNotes .nkind select{flex:1;min-width:0}#vNotes .nlive>.rtgrid{padding:0 10px 10px}}";
   document.head.appendChild(st);
 })();
 try{["400","700"].forEach(function(w){document.fonts.load(w+' 16px "Noto Sans Sinhala"',"\u0d85")})}catch(e){}

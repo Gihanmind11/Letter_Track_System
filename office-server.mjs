@@ -339,17 +339,40 @@ function lanAddress() {
 function smtpReply(sock) {
   return new Promise((res, rej) => {
     let buf = ''; const lines = [];
+    const cleanup = () => {
+      sock.removeListener('data', onData);
+      sock.removeListener('error', onError);
+      sock.removeListener('close', onClose);
+    };
     const onData = (d) => {
       buf += d.toString('utf8');
       let i;
       while ((i = buf.indexOf('\r\n')) > -1) {
         const line = buf.slice(0, i); buf = buf.slice(i + 2);
         if (/^\d{3}-/.test(line)) { lines.push(line); continue; }
-        if (/^\d{3} /.test(line)) { sock.removeListener('data', onData); res({ code: +line.slice(0, 3), text: line.slice(4), caps: lines.join('\n') }); return; }
+        if (/^\d{3} /.test(line)) { cleanup(); res({ code: +line.slice(0, 3), text: line.slice(4), caps: lines.join('\n') }); return; }
       }
     };
+    const onError = (e) => { cleanup(); rej(e); };
+    const onClose = () => { cleanup(); rej(new Error('SMTP connection closed unexpectedly')); };
     sock.on('data', onData);
-    sock.once('error', (e) => { sock.removeListener('data', onData); rej(e); });
+    sock.once('error', onError);
+    sock.once('close', onClose);
+  });
+}
+function smtpReady(sock, event) {
+  return new Promise((res, rej) => {
+    const cleanup = () => {
+      sock.removeListener(event, onReady);
+      sock.removeListener('error', onError);
+      sock.removeListener('close', onClose);
+    };
+    const onReady = () => { cleanup(); res(); };
+    const onError = (e) => { cleanup(); rej(e); };
+    const onClose = () => { cleanup(); rej(new Error('SMTP connection closed unexpectedly')); };
+    sock.once(event, onReady);
+    sock.once('error', onError);
+    sock.once('close', onClose);
   });
 }
 const b64u = (s) => Buffer.from(s, 'utf8').toString('base64');
@@ -360,10 +383,10 @@ async function smtpSend(cfg, to, subject, body) {
   let sock = cfg.secure
     ? tls.connect({ host, port, servername: host, rejectUnauthorized: !cfg.insecure })
     : net.connect({ host, port });
-  const timer = setTimeout(() => { try { sock.destroy(); } catch {} }, 25000);
+  const timer = setTimeout(() => { try { sock.destroy(new Error('SMTP timeout')); } catch {} }, 25000);
   const done = (p) => { clearTimeout(timer); try { sock.end(); } catch {} return p; };
   try {
-    await new Promise((res, rej) => { sock.once(cfg.secure ? 'secureConnect' : 'connect', res); sock.once('error', rej); });
+    await smtpReady(sock, cfg.secure ? 'secureConnect' : 'connect');
     let r = await smtpReply(sock);
     if (r.code !== 220) throw new Error('server refused: ' + r.code);
     const cmd = async (line, expect) => {
@@ -376,7 +399,7 @@ async function smtpSend(cfg, to, subject, body) {
     if (!cfg.secure && /STARTTLS/i.test(r.caps + ' ' + r.text)) {
       await cmd('STARTTLS', 220);
       sock = tls.connect({ socket: sock, servername: host, rejectUnauthorized: !cfg.insecure });
-      await new Promise((res, rej) => { sock.once('secureConnect', res); sock.once('error', rej); });
+      await smtpReady(sock, 'secureConnect');
       r = await cmd('EHLO localhost', 250);
     }
     if (cfg.user) {
@@ -678,7 +701,7 @@ function reminderSweep() {
   const letters = store.letters || [];
   if (!letters.length) return 0;
   const now = Date.now();
-  const ob = store.outbox || [];
+  const ob = store.outbox || (store.outbox = []);
   const have = new Set();
   for (const r of ob) {
     const d = r && r.doc; if (!d) continue;
@@ -687,7 +710,8 @@ function reminderSweep() {
     if (kind) have.add(String(d.to || '') + '|' + String(d.lid || '') + '|' + kind);
   }
   let changed = 0;
-  for (const l of letters) {
+  for (const r of letters) {
+    const l = r && r.doc;
     if (!letterOpen(l)) continue;
     const to = String(l.admin || '').trim(); if (!to) continue;
     const due = Number(l.due) || 0; if (!due) continue;
@@ -787,6 +811,21 @@ class Builder {
   neq(c, v) { this.ops.push((r) => String(r[c]) !== String(v)); return this; }
   lt(c, v) { this.ops.push((r) => String(r[c]) < String(v)); return this; }
   in(c, vs) { this.ops.push((r) => vs.map(String).includes(String(r[c]))); return this; }
+  // JSONB containment, matching Supabase's .contains() for the document subsets the
+  // shared handler uses. Notification history asks for {doc: {to: displayName}}; doing
+  // that before .limit() is what keeps the rest of the office's traffic from pushing a
+  // member's own undelivered notices out of their snapshot.
+  contains(c, v) {
+    const part = (a, b) => {
+      if (b && typeof b === 'object') {
+        if (!a || typeof a !== 'object') return false;
+        if (Array.isArray(b)) return Array.isArray(a) && b.every((x) => a.some((y) => part(y, x)));
+        return Object.keys(b).every((k) => part(a[k], b[k]));
+      }
+      return a === b;
+    };
+    this.ops.push((r) => part(r && r[c], v)); return this;
+  }
   order(c, opts) { this.orders.push({ col: c, desc: !!(opts && opts.ascending === false) }); return this; }
   limit(n) { this.limitN = n; return this; }
   maybeSingle() { this.single = true; return this._run(); }
@@ -987,9 +1026,14 @@ function fileReachable(fid) {
 }
 async function readCapped(incoming, cap) {
   const chunks = []; let n = 0;
-  for await (const c of incoming) {
+  const iterator = incoming[Symbol.asyncIterator]();
+  while (true) {
+    const { value: c, done } = await iterator.next();
+    if (done) break;
     n += c.length;
-    if (n > cap) { incoming.destroy(); return null; }
+    // Leaving a for-await loop early destroys an IncomingMessage. Drain it instead,
+    // without buffering more bytes, so the route can send its 413 response.
+    if (n > cap) { incoming.resume(); return null; }
     chunks.push(c);
   }
   return Buffer.concat(chunks);

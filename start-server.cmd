@@ -12,7 +12,7 @@ if errorlevel 1 (
 rem server-watchdog.mjs keeps the office server up and writes server.log.
 rem This loop is only the last resort, in case the watchdog itself is closed.
 :loop
-node server-watchdog.mjs
+node "%~dp0server-watchdog.mjs"
 echo.
 echo The watchdog stopped at %time%. Starting it again in 5 seconds.
 echo Close this window to keep the office server down.

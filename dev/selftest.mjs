@@ -36,7 +36,17 @@ import { createServer as netServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 
 const PROJ = resolve(fileURLToPath(new URL('.', import.meta.url)), '..');
-const PORT = process.argv.find((a) => /^\d{4}$/.test(a)) || '5199';
+async function unusedPort() {
+  const probe = netServer();
+  await new Promise((resolve, reject) => probe.once('error', reject).listen(0, '127.0.0.1', resolve));
+  const value = String(probe.address().port);
+  await new Promise((resolve) => probe.close(resolve));
+  return value;
+}
+// A fixed default port could belong to another LetterTrack process. The readiness check below
+// also requires this child's own boot message, so a compatible but unrelated server is never
+// mistaken for the disposable instance that is about to receive restore/delete calls.
+const PORT = process.argv.find((a) => /^\d{4,5}$/.test(a)) || await unusedPort();
 const API = 'http://127.0.0.1:' + PORT;
 const TOKEN = '00000000-0000-4000-8000-000000000001';
 
@@ -49,6 +59,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---- sandbox --------------------------------------------------------------
 const dir = mkdtempSync(join(tmpdir(), 'lt-selftest-'));
+let child = null, fakeSmtp = null, bootMark = 0;
+const serverOut = [];
+function childRunning(c) { return !!c && c.exitCode === null && !c.signalCode; }
+function childExit(c) {
+  if (!childRunning(c)) return Promise.resolve(true);
+  return new Promise((resolve) => c.once('exit', () => resolve(true)));
+}
+async function stopSandbox() {
+  const c = child;
+  if (!childRunning(c)) { if (child === c) child = null; return true; }
+  const gone = childExit(c);
+  await fetch(API + '/admin/shutdown', { method: 'POST' }).catch(() => {});
+  if (!await Promise.race([gone, sleep(9000).then(() => false)])) {
+    try { c.kill(); } catch { /* already gone */ }
+    await Promise.race([childExit(c), sleep(3000).then(() => false)]);
+  }
+  const stopped = !childRunning(c);
+  if (stopped && child === c) child = null;
+  return stopped;
+}
+try {
 for (const f of ['index.html', 'supabase-config.js', 'office-server.mjs', 'lettertrack-data.json']) cpSync(join(PROJ, f), join(dir, f));
 cpSync(join(PROJ, 'functions'), join(dir, 'functions'), { recursive: true });
 cpSync(join(PROJ, 'vendor'), join(dir, 'vendor'), { recursive: true });
@@ -72,12 +103,12 @@ writeFileSync(join(dir, 'lettertrack-data.json'), JSON.stringify({ savedAt: iso(
 // The child is restartable because the mailer (and the webhook) are read only when the
 // process starts — email.json is boot-time configuration, exactly as it is in the office,
 // so the email section has to shut the sandbox server down and boot it again.
-let child = null;
-const serverOut = [];
 function bootSandbox() {
+  bootMark = serverOut.length;
   child = spawn(process.execPath, [join(PROJ, 'office-server.mjs'), dir, PORT], { cwd: PROJ });
   child.stdout.on('data', (b) => serverOut.push(String(b)));
   child.stderr.on('data', (b) => serverOut.push(String(b)));
+  child.on('error', (e) => serverOut.push('sandbox spawn error: ' + String(e && e.message || e)));
 }
 bootSandbox();
 
@@ -89,7 +120,11 @@ const call = async (action, body) => {
 
 async function waitForServer() {
   for (let i = 0; i < 40; i++) {
-    try { const r = await fetch(API + '/status?json=1', { signal: AbortSignal.timeout(1500) }); if (r.ok) return true; } catch { /* not up yet */ }
+    if (!childRunning(child)) return false;
+    const ownBoot = serverOut.slice(bootMark).join('').indexOf('LetterTrack office server is running.') > -1;
+    if (ownBoot) {
+      try { const r = await fetch(API + '/status?json=1', { signal: AbortSignal.timeout(1500) }); if (r.ok) return true; } catch { /* not up yet */ }
+    }
     await sleep(500);
   }
   return false;
@@ -98,17 +133,15 @@ async function waitForServer() {
 // The same two-step the office uses for a restart: ask the server to stop itself (so the
 // debounced save is flushed), wait for the process to go, boot a new one against the same
 // folder. Anything read only at boot — email.json, webhook.json, the history cut-off —
-// changes here and nowhere else.
+// changes here and nowhere else. Never boot a replacement beside a child that is still alive.
 async function restartSandbox() {
-  const gone = new Promise((r) => child.once('exit', r));
-  await fetch(API + '/admin/shutdown', { method: 'POST' }).catch(() => {});
-  await Promise.race([gone, sleep(9000)]);
+  if (!await stopSandbox()) return false;
   bootSandbox();
   return waitForServer();
 }
 
 console.log('\nLetterTrack self-test — sandbox ' + dir + ' on port ' + PORT + '\n');
-if (!await waitForServer()) { console.log('FATAL: the sandbox server never answered /status'); try { child.kill(); } catch {} rmSync(dir, { recursive: true, force: true }); process.exit(2); }
+if (!await waitForServer()) throw new Error('The spawned sandbox server never answered /status: ' + serverOut.slice(bootMark).join('').slice(-300));
 
 // ---- 1. markup in a letter is refused ------------------------------------
 const XSS = 'xss-' + now;
@@ -292,25 +325,98 @@ ok('an account without the settings permission cannot rewrite them',
 // simply never arrived - the notification centre would look frozen even though the
 // server file was complete. The office was at 466 rows and a letter generates about
 // ten notices, so this was days away from biting.
-const BASE = now - 40 * 864e5;   // 40 days ago: inside the 24-month retention window, so the rows are accepted
+// The copied office outbox can already exceed the cap, so the bulk rows deliberately stay
+// old. One freshly written target must still win the newest-first window: an oldest-first
+// query omits it, while the old marker proves the payload really is capped. Keeping the
+// other rows old also preserves the delivery and email-cut-off fixtures that follow.
+const BASE = now - 40 * 864e5;
 const PLANT = 1300;
+const NEWEST = 'selftest-cap-newest';
 const plant = [];
 for (let i = 0; i < PLANT; i++) {
   plant.push({ id: 'selftest-cap-' + String(i).padStart(5, '0'), at: BASE + i * 1000,
     to: 'Selftest Admin', sub: 'CAP NOTICE ' + i, body: 'planted by the self-test', read: false, sent: false });
 }
+plant.push({ id: NEWEST, at: Date.now(), to: 'Selftest Admin',
+  sub: 'CAP NOTICE newest', body: 'planted by the self-test', read: false, sent: false });
 await call('push', { outbox: plant });
 await sleep(700);
 const capSnap = await (await fetch(API + '/functions/v1/app?action=snapshot', { headers: { 'x-app-token': TOKEN } })).json().catch(() => ({}));
 const seen = new Set((capSnap.outbox || []).map((o) => o && o.id));
 ok('the snapshot still hands an admin the newest notifications past the cap',
-  seen.has('selftest-cap-01299') && !seen.has('selftest-cap-00000'),
-  'got ' + (capSnap.outbox || []).length + ' of ' + PLANT + ' planted rows; newest seen ' + seen.has('selftest-cap-01299'));
+  seen.has(NEWEST) && !seen.has('selftest-cap-00000'),
+  'got ' + (capSnap.outbox || []).length + ' rows; fresh target seen ' + seen.has(NEWEST));
 const sysAt = (capSnap.sys || []).map((r) => Number(r.at));
 let sysDesc = true;
 for (let i = 1; i < sysAt.length; i++) if (sysAt[i] > sysAt[i - 1]) { sysDesc = false; break; }
 ok('the activity log reaches the browser newest first', sysDesc, sysAt.slice(0, 4).join(' , ') + ' ... ' + sysAt.slice(-2).join(' , '));
 ok('the notification payload stays bounded', (capSnap.outbox || []).length <= 1200, String((capSnap.outbox || []).length));
+
+// A member's cap must be applied AFTER addressing the query to that member. These rows are
+// deliberately old so they do not disturb the delivery/email windows below: 2501 notices for
+// somebody else are newer than this member's target, so the old global-limit-then-filter code
+// omits the target even though the server has it. Seventy-five own rows share one timestamp to
+// exercise the id half of the history cursor as well as the timestamp half.
+const FLOOD_BASE = now - 50 * 864e5, OWN_BASE = FLOOD_BASE - 2000;
+const flood = [], ownPageRows = [];
+for (let i = 0; i < 2501; i++) flood.push({ id: 'selftest-member-flood-' + String(i).padStart(5, '0'),
+  at: FLOOD_BASE + i * 1000, to: 'Selftest Admin', sub: 'MEMBER FLOOD ' + i,
+  body: 'planted by the self-test', read: false, sent: false });
+for (let i = 0; i < 75; i++) ownPageRows.push({ id: 'selftest-member-own-' + String(i).padStart(3, '0'),
+  at: OWN_BASE, to: NEWNM, sub: 'OWN PAGE ' + i, body: 'planted by the self-test', read: false, sent: false });
+ownPageRows.push({ id: 'selftest-member-target', at: OWN_BASE - 1000, to: NEWNM,
+  sub: 'OWN OLDEST TARGET', body: 'planted by the self-test', read: false, sent: false });
+await call('push', { outbox: flood.slice(0, 1300) });
+await call('push', { outbox: flood.slice(1300) });
+await call('push', { outbox: ownPageRows });
+await sleep(900);
+const memberSnap = await fetch(API + '/functions/v1/app?action=snapshot', { headers: { 'x-app-token': MTOK } })
+  .then((r) => r.json()).catch(() => ({}));
+const memberIds = new Set((memberSnap.outbox || []).map((o) => o && o.id));
+ok('a member snapshot filters to its recipient before applying the 2500-row cap',
+  memberIds.has('selftest-member-target') && ![...memberIds].some((id) => String(id).indexOf('selftest-member-flood-') === 0),
+  'own rows ' + memberIds.size + '; oldest target seen ' + memberIds.has('selftest-member-target'));
+let cursor = null, history = [], historyPages = 0, historyScope = '';
+do {
+  const q = '&limit=25&scope=all' + (cursor ? '&before=' + encodeURIComponent(cursor.at) + '&beforeId=' + encodeURIComponent(cursor.id) : '');
+  const hj = await fetch(API + '/functions/v1/app?action=notifications' + q, { headers: { 'x-app-token': MTOK } })
+    .then((r) => r.json()).catch(() => ({}));
+  if (!hj.ok) { cursor = null; break; }
+  historyScope = hj.scope; history.push(...(hj.outbox || [])); cursor = hj.next || null; historyPages++;
+} while (cursor && historyPages < 12);
+const historyIds = history.map((o) => o && o.id), historySet = new Set(historyIds);
+ok('older history reaches the browser in keyset pages without duplicate rows',
+  cursor === null && historyPages >= 4 && historySet.size === historyIds.length,
+  historyPages + ' page(s), ' + historyIds.length + ' row(s), cursor ' + JSON.stringify(cursor));
+ok('history paging includes every same-timestamp row and the oldest target',
+  ownPageRows.every((o) => historySet.has(o.id)), 'found ' + ownPageRows.filter((o) => historySet.has(o.id)).length + ' of ' + ownPageRows.length);
+ok('a member asking for scope=all still receives only their own history',
+  historyScope === 'mine' && history.every((o) => o && o.to === NEWNM), historyScope);
+ok('the history endpoint requires a live session',
+  (await fetch(API + '/functions/v1/app?action=notifications')).status === 401);
+
+// Selective deletion is the one exception to the mirror-only outbox contract. It is
+// deliberately recipient-scoped: a member can clean up their own notice, never somebody
+// else's, while an account administrator can remove office rows by their stored keys.
+await call('push', { outbox: [
+  { id: 'selftest-delete-own', at: now, to: NEWNM, sub: 'DELETE OWN', body: 'sandbox only', read: false, sent: false },
+  { id: 'selftest-delete-other', at: now, to: 'Admin 1', sub: 'DELETE OTHER', body: 'sandbox only', read: false, sent: false },
+] });
+await sleep(900);
+const delOwn = await callAs(MTOK, 'push', { delOutbox: ['selftest-delete-own', 'selftest-delete-other', 'bad id'] });
+await sleep(900);
+let delRows = JSON.parse(readFileSync(join(dir, 'lettertrack-data.json'), 'utf8')).tables.outbox || [];
+ok('a member can delete their own notification', !delRows.some((r) => r.id === 'selftest-delete-own'), JSON.stringify(delOwn.j));
+ok('a member cannot delete another officer’s notification',
+  delRows.some((r) => r.id === 'selftest-delete-other')
+    && (delOwn.j.skipped || []).some((x) => x.part === 'delete notifications' && (x.ids || []).includes('selftest-delete-other')),
+  JSON.stringify(delOwn.j));
+ok('a malformed notification deletion id is refused',
+  (delOwn.j.skipped || []).some((x) => x.part === 'delete notifications' && /bad id/.test(x.why)), JSON.stringify(delOwn.j));
+await call('push', { delOutbox: ['selftest-delete-other'] });
+await sleep(900);
+delRows = JSON.parse(readFileSync(join(dir, 'lettertrack-data.json'), 'utf8')).tables.outbox || [];
+ok('an account administrator can delete the remaining office notification', !delRows.some((r) => r.id === 'selftest-delete-other'));
 
 // ---- 3f. the delivery trail is written by the server ------------------------
 // The office asked for delivery that can be guaranteed, and a guarantee is only worth
@@ -376,6 +482,19 @@ const rdv = dg(dv, 'selftest-dlv-read');
 ok('a stale browser copy cannot make a read notice unread again', rdv.read === true, JSON.stringify(rdv));
 ok('nor overwrite the time the server recorded for the read', Number(rdv.readAt) > FORGED, String(rdv.readAt));
 ok('nor wipe the delivery stamp the server took', Number(rdv.seenAt) === seenPlain, String(rdv.seenAt) + ' vs ' + seenPlain);
+// Mark unread is a NEW work state, not permission to rewrite the delivery trail. The
+// browser keeps read=true and adds unreadAgain; Done/Pin/Snooze/Archive are likewise
+// ordinary triage fields and must not move the server-owned read timestamp.
+const honestReadAt = Number(rdv.readAt);
+await call('push', { outbox: [Object.assign(DGV('selftest-dlv-read', 'Admin 1'),
+  { read: true, unreadAgain: Date.now(), doneAt: Date.now(), pinnedAt: Date.now(), snoozeUntil: Date.now() + 36e5, archivedAt: Date.now(), readAt: 5 })] });
+await sleep(900);
+dv = readDlv();
+const triaged = dg(dv, 'selftest-dlv-read');
+ok('Mark unread and triage fields survive without rolling back the server read evidence',
+  triaged.read === true && Number(triaged.readAt) === honestReadAt && Number(triaged.unreadAgain) > 0
+  && Number(triaged.doneAt) > 0 && Number(triaged.pinnedAt) > 0 && Number(triaged.snoozeUntil) > 0 && Number(triaged.archivedAt) > 0,
+  JSON.stringify(triaged));
 // The reminder ladder, on a one-minute interval so the test does not wait an hour.
 const setCur = readKv('set');
 const sendRemind = async (mins) => {
@@ -453,7 +572,7 @@ ok('the page ships the delivery trail and its control',
 const BOUNCE = 'bounce@selftest.local';
 const MSENT = [], MREJ = [], MAUTH = [];
 const smtpAngle = (l) => { const m = /<([^>]*)>/i.exec(l); return m ? m[1] : ''; };
-const fakeSmtp = netServer((sock) => {
+fakeSmtp = netServer((sock) => {
   // Bytes, not strings: the body carries Sinhala, and a multi-byte character split across
   // two TCP packets would arrive here as mojibake if each chunk were decoded on its own.
   let acc = Buffer.alloc(0), from = '', to = '', collecting = false, data = '';
@@ -664,8 +783,11 @@ while (Date.now() < finishDeadline && !finished) {
 }
 const md3 = mailDocs();
 const stD = await statusMail();
+// The final SMTP write can land during the polling loop's last one-second sleep. Re-read the
+// exact-once condition beside the final store snapshot instead of asserting that stale loop flag.
+const finishedNow = mailsFor('n1').length === 1 && mailsFor('b3').length === 1;
 ok('the notices that waited go out as soon as the allowance allows it, once each',
-  finished && mailsFor('n1')[0].to === MADR.none && md3[MID('n1')].sent === true,
+  finishedNow && mailsFor('n1')[0].to === MADR.none && md3[MID('n1')].sent === true,
   MSENT.length + ' message(s): ' + MSENT.map((m) => m.subject.slice(0, 22)).join(' | '));
 ok('the day counter survives a restart, so a reboot cannot buy a second allowance',
   (String(stD.day) !== String(stBeforeRestart.day) ? Number(stD.sentToday) >= 2 : Number(stD.sentToday) === Number(stBeforeRestart.sentToday) + 2)
@@ -759,5 +881,20 @@ const logText = serverOut.join('');
 ok('the server logged no crash while all of this ran', !/TypeError|ReferenceError|SyntaxError/.test(logText), logText.slice(-400));
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed\n');
-rmSync(dir, { recursive: true, force: true });
-process.exit(fail ? 1 : 0);
+process.exitCode = fail ? 1 : 0;
+} catch (error) {
+  console.error('FATAL: the sandbox test run aborted: ' + String(error && error.message || error));
+  process.exitCode = 1;
+} finally {
+  const stopped = await stopSandbox();
+  if (fakeSmtp) {
+    try { if (fakeSmtp.closeAllConnections) fakeSmtp.closeAllConnections(); } catch { /* older Node */ }
+    if (fakeSmtp.listening) await new Promise((resolve) => fakeSmtp.close(resolve));
+  }
+  // Removing the directory while a child is still writing it would be another data-loss path.
+  if (stopped) rmSync(dir, { recursive: true, force: true });
+  else {
+    process.exitCode = 1;
+    console.error('FATAL: the sandbox child did not exit; its temporary folder was left in place: ' + dir);
+  }
+}
