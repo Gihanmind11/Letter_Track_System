@@ -273,16 +273,19 @@ const cleanupFixtures = [
   { u: 'sp/psc/000000005', name: 'Selftest Keep Institution' },
   { u: 'sp/psc/000000026', name: 'Selftest Keep Accounts' },
   { u: 'sp/psc/000000031', name: 'Selftest Keep Exam' },
+  { u: 'sp/psc/000000020', name: 'Selftest Remove Institution Boundary' },
+  { u: 'sp/psc/000000028', name: 'Selftest Remove Accounts Boundary' },
   { u: 'sp/psc/999999999', name: 'Selftest Remove Other Member' },
 ];
+const cleanupTarget = cleanupFixtures[cleanupFixtures.length - 1];
 let cleanupFixturesReady = true;
 for (const fixture of cleanupFixtures) {
   const created = await call('newuser', { u: fixture.u, name: fixture.name, pw: 'SelftestPw123' });
   if (!created.j || !created.j.ok) cleanupFixturesReady = false;
 }
 const cleanupProf = readKv('prof'), cleanupEm = readKv('em');
-cleanupProf['Selftest Remove Other Member'] = { full: 'Selftest Remove Other Member', staff: 'SP/PSC/999999999' };
-cleanupEm['Selftest Remove Other Member'] = 'remove-member@selftest.local';
+cleanupProf[cleanupTarget.name] = { full: cleanupTarget.name, staff: 'SP/PSC/999999999' };
+cleanupEm[cleanupTarget.name] = 'remove-member@selftest.local';
 await call('push', { docs: { prof: cleanupProf, em: cleanupEm } });
 await sleep(700);
 const deniedCleanup = await callAs(MTOK, 'cleanupmembers', {});
@@ -304,16 +307,18 @@ const unexpectedMember = cleanupUsers.filter((u) => {
 });
 ok('members cannot run the SP/PSC cleanup', deniedCleanup.j && deniedCleanup.j.error === 'forbidden', JSON.stringify(deniedCleanup.j));
 ok('Admin 1 cleanup removes only out-of-range SP/PSC member accounts',
-  cleanupFixturesReady && cleanupResult.j && cleanupResult.j.ok && cleanupResult.j.removedUsers.some((u) => u.u === cleanupFixtures[3].u)
-    && !cleanupUsers.some((u) => u.u === cleanupFixtures[3].u) && unexpectedMember.length === 0,
+  cleanupFixturesReady && cleanupResult.j && cleanupResult.j.ok
+    && cleanupFixtures.slice(3).every((fixture) => cleanupResult.j.removedUsers.some((u) => u.u === fixture.u)
+      && !cleanupUsers.some((u) => u.u === fixture.u))
+    && unexpectedMember.length === 0,
   JSON.stringify({ result: cleanupResult.j && cleanupResult.j.removed, unexpectedMember: unexpectedMember.map((u) => u.u) }));
 ok('members in each requested range and all administrator accounts are retained',
   cleanupFixturesReady && retainedFixtureUsers && adminsBeforeCleanup.size === adminsAfterCleanup.size
     && [...adminsBeforeCleanup].every((u) => adminsAfterCleanup.has(u)));
 ok('cleanup removes the deleted member profile, email, sessions and account settings',
-  !(cleanupAccDoc[cleanupFixtures[3].u]) && !(readKv('prof')['Selftest Remove Other Member'])
-    && !(readKv('em')['Selftest Remove Other Member'])
-    && !(cleanupTables.sessions || []).some((s) => s.u === cleanupFixtures[3].u));
+  !(cleanupAccDoc[cleanupTarget.u]) && !(readKv('prof')[cleanupTarget.name])
+    && !(readKv('em')[cleanupTarget.name])
+    && !(cleanupTables.sessions || []).some((s) => s.u === cleanupTarget.u));
 
 // ---- 3d. the alert policy --------------------------------------------------
 // Two documents decide when a notification may interrupt somebody: set.alerts holds the

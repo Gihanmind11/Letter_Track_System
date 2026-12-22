@@ -17,7 +17,7 @@ const ID_RE = /^\d{12,15}(-[0-9a-z]{1,8})?$/i;
 // shown uppercased by the client. Staff IDs keep their slashes and dots.
 const U_RE = /^[a-z0-9][a-z0-9./_-]{1,39}$/;
 const ADMIN_RE = /^admin([1-9][0-9]*)$/;
-const RETAINED_MEMBER_RANGES = [[5, 20], [26, 28], [31, 34]];
+const RETAINED_MEMBER_RANGES = [[5, 19], [26, 27], [31, 34]];
 const PERM_DEFAULT = ["letters", "analytics", "alerts", "reports", "sign"];
 const PL = ["users", "letters", "analytics", "alerts", "reports", "settings", "backup", "sign", "delete"];
 // Account names bootstrapped into a brand-new database. No password material is

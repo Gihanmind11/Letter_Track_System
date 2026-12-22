@@ -817,10 +817,12 @@ var NP=[["approval","Approval requests and decisions"],["overdue","Overdue and d
 var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Chat:"AI assistant",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Chat:"AI සහායක",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
 var ROUTE={"ගිණුම්":"Admin 4","විභාග":"Admin 3","ආයතන":"Admin 2"},KW={"ගිණුම්":/fee|refund|salary|payment|fund|bill/i,"විභාග":/exam|result|hall|marks|timetable/i,"ආයතන":/board|mou|visit|meeting|partner/i};
 var ADMINS=["Admin 1","Admin 2","Admin 3","Admin 4","Admin 5","Admin 6","Admin 7","Admin 8","Admin 9"],NORECV={"Admin 1":1},SECS=["ගිණුම්","විභාග","ආයතන"],PRE={"ගිණුම්":"ACC","විභාග":"EXM","ආයතන":"INS"};
-var MEMBER_RANGES={"ආයතන":[5,20],"විභාග":[31,34],"ගිණුම්":[26,28]};
+var MEMBER_RANGES={"ආයතන":[5,19],"විභාග":[31,34],"ගිණුම්":[26,27]};
 function memberSection(name){var L=(typeof USERS=="undefined"||!USERS)?[]:USERS,u=L.filter(function(x){return x.name==name})[0],m=u&&/^sp\/psc\/(\d+)$/i.exec(u.u);if(!m||isAdm(u.u))return"";var n=Number(m[1]);for(var sec in MEMBER_RANGES){var r=MEMBER_RANGES[sec];if(n>=r[0]&&n<=r[1])return sec}return""}
-function assignableNames(current,section,preserve){var L=(typeof USERS=="undefined"||!USERS)?[]:USERS,available=ADMINS.filter(function(a){if(NORECV[a])return preserve&&a==current;var u=L.filter(function(x){return x.name==a})[0];if(!u)return true;if(isAdm(u.u))return true;var memberSec=memberSection(a);return !!memberSec&&(!section||memberSec==section)});if(preserve&&current&&available.indexOf(current)<0)available.push(current);return available}
-function fillAssignee(id,section,current,preserve){var e=$(id);if(!e)return;var names=assignableNames(current,section,preserve);e.innerHTML=names.map(function(x){return'<option'+(x==current?' selected':'')+'>'+esc(x)+'</option>'}).join("");if(names.indexOf(current)>-1)e.value=current;else if(names.indexOf(ROUTE[section])>-1)e.value=ROUTE[section];else e.selectedIndex=0}
+function assigneeLabel(name){var L=(typeof USERS=="undefined"||!USERS)?[]:USERS,u=L.filter(function(x){return x.name==name})[0];return u&&/^admin[1-3]$/i.test(u.u)?name+" (Executive)":name}
+function assigneeOptions(names,current){return names.map(function(x){return'<option value="'+esc(x)+'"'+(x==current?' selected':'')+'>'+esc(assigneeLabel(x))+'</option>'}).join("")}
+function assignableNames(current,section,preserve){var L=(typeof USERS=="undefined"||!USERS)?[]:USERS,available=ADMINS.filter(function(a){var u=L.filter(function(x){return x.name==a})[0];if(u&&isAdm(u.u))return/^admin[1-4]$/i.test(u.u);if(!u)return/^Admin [1-4]$/.test(a);var memberSec=memberSection(a);return!!memberSec&&(!section||memberSec==section)});if(preserve&&current&&available.indexOf(current)<0)available.push(current);return available}
+function fillAssignee(id,section,current,preserve){var e=$(id);if(!e)return;var names=assignableNames(current,section,preserve);e.innerHTML=assigneeOptions(names,current);if(names.indexOf(current)>-1)e.value=current;else if(names.indexOf(ROUTE[section])>-1)e.value=ROUTE[section];else e.selectedIndex=0}
 function $(i){return document.getElementById(i)}
 // Escape quotes too: this helper is used in both text and HTML-attribute positions.
 function esc(s){var d=document.createElement("div");d.textContent=s;return d.innerHTML.replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
@@ -1381,7 +1383,7 @@ function openView(id){
   $("vTl").innerHTML=h;$("stepBox").hidden=!!cur.end;$("sTxt").value="";$("sDt").value=loc(Date.now());
   $("vLog").innerHTML=cur.emails.map(function(e){return '<li>Sent to '+esc(e.to)+' on '+fmt(e.at)+' by '+esc(e.by)+'</li>'}).join("");
   $("stSel").innerHTML=STAGES.map(function(x){return"<option"+(x==cur.status?" selected":"")+">"+x+"</option>"}).join("");
-  $("rSel").innerHTML=assignableNames(cur.admin,cur.section,true).map(function(x){return"<option"+(x==cur.admin?" selected":"")+">"+x+"</option>"}).join("");
+  $("rSel").innerHTML=assigneeOptions(assignableNames(cur.admin,cur.section,true),cur.admin);
   $("vRet").innerHTML=cur.returned?'<p class="err">Returned / undeliverable on '+fmt(cur.returned.at)+': '+esc(cur.returned.reason)+'</p>':"";
   // The letter itself never said whether anything was waiting on it: the bell was only ever drawn on
   // the board rows, so opening a letter left the officer to go and search the notification centre.
@@ -1403,7 +1405,7 @@ function openView(id){
   $("vFiles").innerHTML=cur.files.map(function(f,i){var inner=f.fid?'<a class="lk" href="#" data-of="'+i+'">'+esc(f.name)+'</a> <a class="lk" href="#" data-sv="'+i+'" title="Save a copy on this PC">↓'+fsize(f.size)+'</a>':f.idb?'<a class="lk" href="#" data-idb="'+f.idb+'" title="This file is stored only in this browser">'+esc(f.name)+'</a>'+(API?' <button class="btn ghost" data-mig="'+i+'" type="button" title="Upload it to the office server so every PC can open it">Move to server</button> <small class="mute">this PC only</small>':' <small class="mute">this PC only</small>'):f.doc?'<a class="lk" target="_blank" rel="noopener" href="'+safeUrl(f.url)+'">'+esc(f.name)+'</a>':'<img src="'+safeUrl(f.url)+'" alt="'+esc(f.name)+'" title="'+esc(f.name)+' · '+fmt(f.at)+'" style="height:84px;border-radius:6px;border:1px solid var(--line)">';return'<span style="display:inline-flex;align-items:flex-start;gap:2px">'+inner+'<button class="btn ghost" data-rmf="'+i+'" type="button" title="Remove" style="padding:0 7px;line-height:1.4">×</button></span>'}).join("");
   $("vAud").innerHTML=audit.filter(function(a){return a.id==cur.id}).slice(-12).reverse().map(function(a){return'<li>'+fmt(a.at)+' · '+esc(a.by)+' · '+esc(a.t)+'</li>'}).join("");
   var ap=cur.appr;$("apStat").textContent=ap=="Pending"?"Waiting for approval from "+cur.approver+".":ap=="Approved"?"Approved by "+cur.approver+(cur.apprNote?": "+cur.apprNote:""):ap=="Rejected"?"Rejected by "+cur.approver+(cur.apprNote?": "+cur.apprNote:""):"No approval requested yet.";
-  $("apSel").innerHTML=assignableNames(cur.admin,cur.section,true).filter(function(x){return x!=cur.admin}).map(function(x){return"<option>"+x+"</option>"}).join("");
+  $("apSel").innerHTML=assigneeOptions(assignableNames(cur.admin,cur.section,true).filter(function(x){return x!=cur.admin}),"");
   $("apReq").hidden=ap=="Pending"||ap=="Approved";$("apAct").hidden=!(ap=="Pending"&&cur.approver==me()&&can("sign"));$("apNote").value="";
   $("bc").innerHTML=barcode(cur.serial||cur.ref);$("bcSave").hidden=!DL;
   drawFile();dtSyncAll();if(!$("dView").open){switchTab("ov");$("dView").showModal()}}
@@ -2242,7 +2244,7 @@ document.addEventListener("click",function(e){var t=e.target,b;
   if(t.id=="tfaDis"){tOk(a.tfa,$("tfaOff").value.trim()).then(function(ok){if(!ok){pmsg("tfaMsg","Incorrect code.");return}a.tfa=null;sa();slog("Turned off two-factor authentication");secNote(USER,"Two-factor authentication turned off");drawAcct()});return}
   if((b=t.closest("[data-ss]"))){a.sess=a.sess.filter(function(x){return x.id!=b.dataset.ss});sa();slog("Signed out another device");drawSess();return}
   if(t.id=="memberCleanup"&&USER&&USER.u=="admin1"){
-    if(!confirm("Permanently remove every SP/PSC member account except 05-20, 26-28 and 31-34? Admin accounts and letter history will stay unchanged."))return;
+    if(!confirm("Permanently remove every SP/PSC member account except 05-19, 26-27 and 31-34? Admin accounts and letter history will stay unchanged."))return;
     t.disabled=true;
     api("/functions/v1/app?action=cleanupmembers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"cleanupmembers"})})
       .then(function(r){return r.json().then(function(j){return{j:j,r:r}})})

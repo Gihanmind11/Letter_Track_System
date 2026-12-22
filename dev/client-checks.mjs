@@ -40,25 +40,30 @@ const RANGE_BLOCK_END = src.indexOf('\nfunction $(i)', RANGE_BLOCK_START);
 if (RANGE_BLOCK_START < 0 || RANGE_BLOCK_END < 0) { console.log('FATAL: could not find the member section mapping'); process.exit(2); }
 const RANGE_BLOCK = src.slice(RANGE_BLOCK_START, RANGE_BLOCK_END);
 const memberAssignment = new Function('ADMINS', 'NORECV', 'USERS', 'isAdm',
-  RANGE_BLOCK + '\nreturn { memberSection: memberSection, assignableNames: assignableNames };');
-const memberUsers = ['Admin 1', 'Admin 2', 'Admin 3'];
+  RANGE_BLOCK + '\nreturn { memberSection: memberSection, assignableNames: assignableNames, assigneeLabel: assigneeLabel };');
+const memberUsers = [];
+for (let n = 1; n <= 9; n++) memberUsers.push({ u: 'admin' + n, name: 'Admin ' + n });
 for (let n = 1; n <= 45; n++) memberUsers.push({ u: 'sp/psc/' + String(n).padStart(2, '0'), name: 'SP/PSC/' + String(n).padStart(2, '0') });
-const memberNames = ['Admin 1', 'Admin 2', 'Admin 3'].concat(memberUsers.slice(3).map((u) => u.name));
-const memberMap = memberAssignment(memberNames, { 'Admin 1': 1 }, memberUsers.slice(3), (u) => /^admin[1-9]\d*$/i.test(u));
+const memberNames = memberUsers.map((u) => u.name);
+const memberMap = memberAssignment(memberNames, { 'Admin 1': 1 }, memberUsers, (u) => /^admin[1-9]\d*$/i.test(u));
 const sectionStaff = (section) => memberMap.assignableNames('', section, false).filter((n) => /^SP\/PSC\//i.test(n));
-ok('institution assignment shows only SP/PSC/05-20 plus administrator accounts',
-  JSON.stringify(sectionStaff('ආයතන')) === JSON.stringify(Array.from({ length: 16 }, (_, i) => 'SP/PSC/' + String(i + 5).padStart(2, '0'))));
+ok('institution assignment shows only SP/PSC/05-19',
+  JSON.stringify(sectionStaff('ආයතන')) === JSON.stringify(Array.from({ length: 15 }, (_, i) => 'SP/PSC/' + String(i + 5).padStart(2, '0'))));
 ok('exam assignment shows only SP/PSC/31-34',
   JSON.stringify(sectionStaff('විභාග')) === JSON.stringify(['SP/PSC/31', 'SP/PSC/32', 'SP/PSC/33', 'SP/PSC/34']));
-ok('accounts assignment shows only SP/PSC/26-28',
-  JSON.stringify(sectionStaff('ගිණුම්')) === JSON.stringify(['SP/PSC/26', 'SP/PSC/27', 'SP/PSC/28']));
-ok('administrator accounts remain assignable across every section, except Admin 1',
+ok('accounts assignment shows only SP/PSC/26-27',
+  JSON.stringify(sectionStaff('ගිණුම්')) === JSON.stringify(['SP/PSC/26', 'SP/PSC/27']));
+ok('only Admin 1-4 remain assignable across every section',
   ['ආයතන', 'විභාග', 'ගිණුම්'].every((s) => {
     const n = memberMap.assignableNames('', s, false);
-    return n.indexOf('Admin 2') > -1 && n.indexOf('Admin 3') > -1 && n.indexOf('Admin 1') < 0;
+    return ['Admin 1', 'Admin 2', 'Admin 3', 'Admin 4'].every((x) => n.indexOf(x) > -1)
+      && !['Admin 5', 'Admin 6', 'Admin 7', 'Admin 8', 'Admin 9'].some((x) => n.indexOf(x) > -1);
   }));
+ok('Admin 1-3 show Executive labels without changing their saved names',
+  ['Admin 1', 'Admin 2', 'Admin 3'].every((x) => memberMap.assigneeLabel(x) === x + ' (Executive)')
+    && memberMap.assigneeLabel('Admin 4') === 'Admin 4');
 ok('the cleanup action is available to Admin 1 and preserves accounts until confirmed',
-  /id="memberCleanup"/.test(src) && /Permanently remove every SP\/PSC member account except 05-20, 26-28 and 31-34/.test(src)
+  /id="memberCleanup"/.test(src) && /Permanently remove every SP\/PSC member account except 05-19, 26-27 and 31-34/.test(src)
     && /action=cleanupmembers/.test(src));
 
 // ---- 1. the snapshot merge: whose outbox copy wins, and what is healed ---------
