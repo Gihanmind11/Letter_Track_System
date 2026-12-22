@@ -557,6 +557,16 @@ async function push(body, request, supabase) {
         try {
           cur = await dbCall(supabase.from("letters").select("id,doc,updated_by").in("id", rows.map((r) => r.id))) || [];
         } catch { cur = []; }
+        for (const r of rows) {
+          const old = cur.find((x) => String(x.id) === r.id);
+          const safeLetter = { ...r.doc };
+          if (old && old.doc && typeof old.doc === "object" && Number.isFinite(old.doc.createdAt)) {
+            safeLetter.createdAt = old.doc.createdAt;
+          } else {
+            safeLetter.createdAt = Number.isFinite(safeLetter.createdAt) ? safeLetter.createdAt : now;
+          }
+          r.doc = safeLetter;
+        }
         // Members cannot create/enter new letters. They may only update letters
         // already entered and assigned to them.
         const callerAcc = accDoc ? accFor(accDoc, caller) : null;

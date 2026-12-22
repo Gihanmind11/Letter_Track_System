@@ -25,6 +25,13 @@ const ok = (name, cond, extra) => {
   else { fail++; console.log('  FAIL  ' + name + (extra === undefined ? '' : '  — ' + JSON.stringify(extra))); }
 };
 
+ok('the system entry time field is read-only', /id="nDue"[^>]*readonly/.test(src));
+ok('new letters record a server-clock createdAt value', /createdAt:enteredAt/.test(src));
+ok('the new-letter save no longer accepts the displayed entry time as due data',
+  /var sec=\$\("nSec"\)\.value,ty=\$\("nTy"\)\.value,enteredAt=Date\.now\(\),st=new Date\(\$\("nDt"\)\.value\|\|enteredAt\)\.getTime\(\),due=st\+LATE\*D/.test(src));
+ok('SP/PSC/01-04 stay registered but are excluded from assignment dropdowns',
+  /assignableNames/.test(src) && src.indexOf('sp\\/psc\\/0[1-4]') > -1 && !/deleteuser|Remove account/.test(src));
+
 function fragment(startAt, endAt, label) {
   const a = src.indexOf(startAt), b = src.indexOf(endAt, a);
   if (a < 0 || b < 0) { console.log('FATAL: could not find the ' + label + ' block in index.html'); process.exit(2); }

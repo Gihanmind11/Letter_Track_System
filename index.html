@@ -681,7 +681,7 @@ a.btn{text-decoration:none;display:inline-block}
       <textarea id="nInstBulk" rows="4" style="margin-top:8px" placeholder="Paste or type institution names, one per line"></textarea>
       <div class="row2"><button class="btn ghost" id="nInstBulkOk" type="button">Add to list</button></div><div class="chipw" id="nInstChips"></div></details></div>
     <div class="full"><label for="nSub">අදාළ විස්තරය</label><input id="nSub" placeholder="What is this letter about?"></div>
-    <div><label for="nDt">ලැබුණු දිනය දිනය හා වේලාව</label><input id="nDt" type="datetime-local"></div><div><label for="nDue">පද්ධතියට ඇතුළත් කළ දිනය හා වේලාව</label><input id="nDue" type="datetime-local"></div>
+    <div><label for="nDt">ලැබුණු දිනය දිනය හා වේලාව</label><input id="nDt" type="datetime-local"></div><div><label for="nDue">පද්ධතියට ඇතුළත් කළ දිනය හා වේලාව</label><input id="nDue" type="datetime-local" readonly></div>
     <div><label for="nSec">අංශය</label><select id="nSec"><option>ගිණුම්</option><option>විභාග</option><option>ආයතන</option></select></div>
     <div><label for="nAdm">විෂය අදාළ නිළධාරී</label><select id="nAdm"></select></div>
     <div class="full"><label for="nVia">ලිපිනය ලැබුණු ආකාරය</label><select id="nVia"><option value="">-- Select --</option><option>Registered Post</option><option>Normal Post</option><option>Fax</option><option>Email</option><option>WhatsApp</option><option>Copy</option><option>By Hand</option></select></div>
@@ -697,8 +697,22 @@ a.btn{text-decoration:none;display:inline-block}
 <div class="row2"><button class="btn" id="saveNew">Save letter</button></div></div>
 </dialog>
 
+<dialog id="dEdit">
+  <div class="dh"><h2 style="margin:0">Edit Letter</h2><button class="btn ghost" data-close>Cancel</button></div>
+  <div class="db"><div class="grid">
+    <div><label for="eSer">අනුඅංකය</label><div class="pfx"><span>PSC-2027-</span><input id="eSer" inputmode="numeric" placeholder="e.g. 1"></div></div><div><label for="eRefNo">යොමු අංකය</label><input id="eRefNo" maxlength="60" placeholder="Any format, e.g. 45 or PSC/L/2026/04"></div>
+    <div class="full"><label for="eInst">ලැබුණු ආයතනය</label><input id="eInst" placeholder="Institution name"></div>
+    <div class="full"><label for="eSub">අදාළ විස්තරය</label><input id="eSub" placeholder="What is this letter about?"></div>
+    <div><label for="eDt">ලැබුණු දිනය</label><input id="eDt" type="datetime-local" readonly style="background:var(--soft);color:var(--mute)"></div><div><label for="eDue">Due date</label><input id="eDue" type="datetime-local" readonly style="background:var(--soft);color:var(--mute)"></div>
+    <div><label for="eSec">අංශය</label><select id="eSec"><option>ගිණුම්</option><option>විභාග</option><option>ආයතන</option></select></div>
+    <div><label for="eAdm">විෂය අදාළ නිළධාරී</label><select id="eAdm"></select></div>
+    <div class="full"><label for="eVia">ලිපිනය ලැබුණු ආකාරය</label><select id="eVia"><option value="">-- Select --</option><option>Registered Post</option><option>Normal Post</option><option>Fax</option><option>Email</option><option>WhatsApp</option><option>Copy</option><option>By Hand</option></select></div>
+  </div>
+  <div class="row2" style="margin-top:14px"><button class="btn" id="saveEdit">Save changes</button></div></div>
+</dialog>
+
 <dialog id="dView">
-  <div class="dh"><div><h2 id="vTitle" style="margin:0 0 6px"></h2><div id="vMeta"></div></div><div class="row2" style="margin:0;flex-wrap:nowrap;align-self:flex-start"><button class="btn" id="pdfBtn" type="button">Download PDF</button><button class="btn ghost" id="delLetter" type="button" hidden style="color:var(--bad)">Delete letter</button><button class="btn ghost" data-close>Close</button></div></div>
+  <div class="dh"><div><h2 id="vTitle" style="margin:0 0 6px"></h2><div id="vMeta"></div></div><div class="row2" style="margin:0;flex-wrap:nowrap;align-self:flex-start"><button class="btn" id="pdfBtn" type="button">Download PDF</button><button class="btn ghost" id="editLetter" type="button">Edit</button><button class="btn ghost" id="delLetter" type="button" hidden style="color:var(--bad)">Delete</button><button class="btn ghost" data-close>Close</button></div></div>
   <div class="db">
     <div class="tabs" id="vTabs"><button class="on" data-vt="ov" type="button">Overview</button><button data-vt="file" type="button">Personal file</button></div><div id="vt-ov">
     <div id="vAlerts"></div><div id="vRet"></div><ul class="tl" id="vTl"></ul>
@@ -803,6 +817,7 @@ var NP=[["approval","Approval requests and decisions"],["overdue","Overdue and d
 var T9={en:{Dash:"Dashboard",List:"All letters",Stats:"Analytics",Chat:"AI assistant",Notes:"Notifications",Audit:"Audit log",Prof:"My profile",Team:"Staff Members",Mem:"Members & Admins Registration",New:"New letter",Out:"Sign out"},si:{Dash:"උපකරණ පුවරුව",List:"සියලු ලිපි",Stats:"විශ්ලේෂණ",Chat:"AI සහායක",Notes:"දැනුම්දීම්",Audit:"විගණන සටහන",Prof:"මගේ පැතිකඩ",Team:"නිලධාරීන්",Mem:"සාමාජික හා පරිපාලක ලියාපදිංචිය",New:"නව ලිපිය",Out:"පිටවන්න"}};
 var ROUTE={"ගිණුම්":"Admin 4","විභාග":"Admin 3","ආයතන":"Admin 2"},KW={"ගිණුම්":/fee|refund|salary|payment|fund|bill/i,"විභාග":/exam|result|hall|marks|timetable/i,"ආයතන":/board|mou|visit|meeting|partner/i};
 var ADMINS=["Admin 1","Admin 2","Admin 3","Admin 4","Admin 5","Admin 6","Admin 7","Admin 8","Admin 9"],NORECV={"Admin 1":1},SECS=["ගිණුම්","විභාග","ආයතන"],PRE={"ගිණුම්":"ACC","විභාග":"EXM","ආයතන":"INS"};
+function assignableNames(current){var L=(typeof USERS=="undefined"||!USERS)?[]:USERS;return ADMINS.filter(function(a){if(a==current)return true;if(NORECV[a])return false;var u=L.filter(function(x){return x.name==a})[0];return !(u&&/^sp\/psc\/0[1-4]$/i.test(u.u))})}
 function $(i){return document.getElementById(i)}
 // Escape quotes too: this helper is used in both text and HTML-attribute positions.
 function esc(s){var d=document.createElement("div");d.textContent=s;return d.innerHTML.replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
@@ -1363,7 +1378,7 @@ function openView(id){
   $("vTl").innerHTML=h;$("stepBox").hidden=!!cur.end;$("sTxt").value="";$("sDt").value=loc(Date.now());
   $("vLog").innerHTML=cur.emails.map(function(e){return '<li>Sent to '+esc(e.to)+' on '+fmt(e.at)+' by '+esc(e.by)+'</li>'}).join("");
   $("stSel").innerHTML=STAGES.map(function(x){return"<option"+(x==cur.status?" selected":"")+">"+x+"</option>"}).join("");
-  $("rSel").innerHTML=ADMINS.filter(function(x){return !NORECV[x]||x==cur.admin}).map(function(x){return"<option"+(x==cur.admin?" selected":"")+">"+x+"</option>"}).join("");
+  $("rSel").innerHTML=assignableNames(cur.admin).map(function(x){return"<option"+(x==cur.admin?" selected":"")+">"+x+"</option>"}).join("");
   $("vRet").innerHTML=cur.returned?'<p class="err">Returned / undeliverable on '+fmt(cur.returned.at)+': '+esc(cur.returned.reason)+'</p>':"";
   // The letter itself never said whether anything was waiting on it: the bell was only ever drawn on
   // the board rows, so opening a letter left the officer to go and search the notification centre.
@@ -1385,7 +1400,7 @@ function openView(id){
   $("vFiles").innerHTML=cur.files.map(function(f,i){var inner=f.fid?'<a class="lk" href="#" data-of="'+i+'">'+esc(f.name)+'</a> <a class="lk" href="#" data-sv="'+i+'" title="Save a copy on this PC">↓'+fsize(f.size)+'</a>':f.idb?'<a class="lk" href="#" data-idb="'+f.idb+'" title="This file is stored only in this browser">'+esc(f.name)+'</a>'+(API?' <button class="btn ghost" data-mig="'+i+'" type="button" title="Upload it to the office server so every PC can open it">Move to server</button> <small class="mute">this PC only</small>':' <small class="mute">this PC only</small>'):f.doc?'<a class="lk" target="_blank" rel="noopener" href="'+safeUrl(f.url)+'">'+esc(f.name)+'</a>':'<img src="'+safeUrl(f.url)+'" alt="'+esc(f.name)+'" title="'+esc(f.name)+' · '+fmt(f.at)+'" style="height:84px;border-radius:6px;border:1px solid var(--line)">';return'<span style="display:inline-flex;align-items:flex-start;gap:2px">'+inner+'<button class="btn ghost" data-rmf="'+i+'" type="button" title="Remove" style="padding:0 7px;line-height:1.4">×</button></span>'}).join("");
   $("vAud").innerHTML=audit.filter(function(a){return a.id==cur.id}).slice(-12).reverse().map(function(a){return'<li>'+fmt(a.at)+' · '+esc(a.by)+' · '+esc(a.t)+'</li>'}).join("");
   var ap=cur.appr;$("apStat").textContent=ap=="Pending"?"Waiting for approval from "+cur.approver+".":ap=="Approved"?"Approved by "+cur.approver+(cur.apprNote?": "+cur.apprNote:""):ap=="Rejected"?"Rejected by "+cur.approver+(cur.apprNote?": "+cur.apprNote:""):"No approval requested yet.";
-  $("apSel").innerHTML=ADMINS.filter(function(x){return x!=cur.admin&&!NORECV[x]}).map(function(x){return"<option>"+x+"</option>"}).join("");
+  $("apSel").innerHTML=assignableNames(cur.admin).filter(function(x){return x!=cur.admin}).map(function(x){return"<option>"+x+"</option>"}).join("");
   $("apReq").hidden=ap=="Pending"||ap=="Approved";$("apAct").hidden=!(ap=="Pending"&&cur.approver==me()&&can("sign"));$("apNote").value="";
   $("bc").innerHTML=barcode(cur.serial||cur.ref);$("bcSave").hidden=!DL;
   drawFile();dtSyncAll();if(!$("dView").open){switchTab("ov");$("dView").showModal()}}
@@ -1442,7 +1457,7 @@ $("newBtn").onclick=function(){fillInst("");$("nInstAdd").hidden=true;$("nSer").
   // sweep() fired a false "Overdue" notice at the officer on top of the real assignment, and the
   // board counted it as overdue on day zero. The fallback in saveNew (st+LATE*D) can never be
   // reached from here, because #nDue always carries a value by the time Save is clicked.
-  $("nDue").value=loc(Date.now()+LATE*D);$("nVia").value="";route();dtSyncAll();NWF=[];ndRender();ndMsg(NDHINT);$("dNew").showModal();
+  $("nDue").value=loc(Date.now());$("nVia").value="";route();dtSyncAll();NWF=[];ndRender();ndMsg(NDHINT);$("dNew").showModal();
   try{$("nSub").focus()}catch(e){}};
 // Ctrl/Cmd+Enter saves from anywhere in the form — the common path stays on the
 // keyboard instead of hunting for the Save button at the bottom of a long dialog.
@@ -1466,7 +1481,7 @@ $("ndThumbs").addEventListener("click",function(e){var b=e.target.closest?e.targ
 ["dragleave","drop"].forEach(function(n){$("ndz").addEventListener(n,function(e){e.preventDefault();$("ndz").classList.remove("over")})});
 $("ndz").addEventListener("drop",function(e){ndAdd(e.dataTransfer.files)});
 $("saveNew").onclick=function(){var sub=$("nSub").value.trim(),sn=serFull();if(sn){try{localStorage.setItem("lt_serialseq",String(parseInt(sn.slice(SERPFX.length),10)||0))}catch(e){}var dup=data.filter(function(l){return String(l.serial||"").trim()==sn})[0];if(dup){$("nHint").textContent="Serial number "+sn+" is already used by "+dup.ref+". Please enter a different one.";$("nHint").style.color="var(--bad)";$("nSer").focus();return}}$("nHint").style.color="";if(!sub){$("nSub").focus();return}
-  var sec=$("nSec").value,ty=$("nTy").value,st=new Date($("nDt").value||Date.now()).getTime(),due=$("nDue").value?new Date($("nDue").value).getTime():st+LATE*D;
+  var sec=$("nSec").value,ty=$("nTy").value,enteredAt=Date.now(),st=new Date($("nDt").value||enteredAt).getTime(),due=st+LATE*D;
   // Number from a high-water mark, not from data.length: deleting a letter used
   // to let the next one inherit its reference. Remember the highest number this
   // PC has issued so even deleting the newest letter cannot recycle it.
@@ -1474,7 +1489,7 @@ $("saveNew").onclick=function(){var sub=$("nSub").value.trim(),sn=serFull();if(s
   data.forEach(function(x){var mm=/-([0-9]{4})$/.exec(String(x.ref||""));if(mm)used=Math.max(used,parseInt(mm[1],10)||0)});
   var rn=used+1;try{localStorage.setItem("lt_refseq",String(rn))}catch(e){}
   var ref=PRE[sec]+"-"+TC[ty]+"-"+new Date().getFullYear()+"-"+String(rn).padStart(4,"0");
-  var l={id:Date.now()+"-"+Math.floor(Math.random()*1679616).toString(36),type:ty,ref:ref,institution:($("nInst").value=="__new"?"":$("nInst").value),serial:serFull(),refNo:$("nRefNo").value.trim(),subject:sub,section:sec,admin:$("nAdm").value,via:$("nVia").value?[$("nVia").value]:[],status:"Created",start:st,due:due,end:null,link:$("nLk").value||null,returned:null,steps:[],emails:[],files:NWF.slice(),sigs:[],apprs:[],ev:[]};
+  var l={id:enteredAt+"-"+Math.floor(Math.random()*1679616).toString(36),type:ty,ref:ref,institution:($("nInst").value=="__new"?"":$("nInst").value),serial:serFull(),refNo:$("nRefNo").value.trim(),subject:sub,section:sec,admin:$("nAdm").value,via:$("nVia").value?[$("nVia").value]:[],status:"Created",createdAt:enteredAt,start:st,due:due,end:null,link:$("nLk").value||null,returned:null,steps:[],emails:[],files:NWF.slice(),sigs:[],apprs:[],ev:[]};
   data.push(l);aud(l,"Letter created and routed to "+l.admin);if(NWF.length)aud(l,NWF.length+" scanned file(s) attached at creation");notify(l.admin,"New letter assigned: "+l.ref,letterFull(l),l.id);save(l);render();NWF=[];ndRender();$("dNew").close()};
 $("addStep").onclick=function(){var t=$("sTxt").value.trim();if(!t){$("sTxt").focus();return}
   cur.steps.push({t:t,by:me(),at:new Date($("sDt").value||Date.now()).getTime()});if(cur.status=="Created"){cur.status="In Review";aud(cur,"Stage changed to In Review (first step added)");lnote(cur.admin,"Status changed",cur.ref,cur.subject+" is now In Review (was Created).",cur.id)}aud(cur,"Step added: "+t);save(cur);render();openView(cur.id)};
@@ -1511,6 +1526,36 @@ $("retBtn").onclick=function(){if(cur.returned){aud(cur,"Returned flag cleared")
 $("recSave").onclick=function(){cur.apprDate=$("recAppr").value?new Date($("recAppr").value+"T23:59").getTime():null;cur.comDate=$("recCom").value?new Date($("recCom").value+"T23:59").getTime():null;cur.noFinal=$("recNoFinal").value.trim();aud(cur,"Completion record updated");save(cur);render();openView(cur.id)};
 $("recMail").onclick=function(){cur.mailSig={by:me(),at:Date.now()};aud(cur,"Referred to mail - signed by "+me());save(cur);render();openView(cur.id)};
 $("recSms").onclick=function(){cur.smsSent={by:me(),at:Date.now()};aud(cur,"Short message (SMS) sent recorded by "+me());save(cur);render();openView(cur.id)};
+$("editLetter").onclick=function(){if(!cur)return;
+  $("eSer").value=(cur.serial||"").replace("PSC-2027-","");
+  $("eRefNo").value=cur.refNo||"";
+  $("eInst").value=cur.institution||"";
+  $("eSub").value=cur.subject||"";
+  $("eDt").value=loc(cur.start||Date.now());
+  $("eDue").value=cur.due?loc(cur.due):"";
+  $("eSec").value=cur.section||"ගිණුම්";
+  $("eAdm").innerHTML=assignableNames(cur.admin).map(function(x){return"<option"+(x==cur.admin?" selected":"")+">"+x+"</option>"}).join("");
+  $("eVia").value=(cur.via&&cur.via[0])||"";
+  $("dEdit").showModal();
+};
+$("saveEdit").onclick=function(){if(!cur)return;
+  var ser=$("eSer").value.trim(),sub=$("eSub").value.trim();
+  if(!sub){$("eSub").focus();return}
+  cur.serial=ser?"PSC-2027-"+ser:"";
+  cur.refNo=$("eRefNo").value.trim();
+  cur.institution=$("eInst").value.trim();
+  cur.subject=sub;
+  cur.start=$("eDt").value?new Date($("eDt").value).getTime():cur.start;
+  cur.due=$("eDue").value?new Date($("eDue").value).getTime():cur.due;
+  cur.section=$("eSec").value;
+  var oldAdm=cur.admin;
+  cur.admin=$("eAdm").value;
+  var via=$("eVia").value;
+  cur.via=via?[via]:[];
+  aud(cur,"Letter details edited");
+  if(oldAdm!=cur.admin){aud(cur,"Reassigned from "+oldAdm+" to "+cur.admin);notify(cur.admin,"Letter reassigned to you: "+cur.ref,cur.subject,cur.id)}
+  save(cur);render();$("dEdit").close();openView(cur.id);
+};
 $("delLetter").onclick=function(){if(!can("delete"))return;var rf=cur.refNo||cur.ref,sj=cur.subject,held=cur.admin&&cur.admin!=me()?cur.admin:"";if(!confirm("Delete "+rf+" — "+sj+"? This cannot be undone."))return;var i=data.indexOf(cur);aud(cur,"Letter deleted");if(i>-1)data.splice(i,1);if(API)qDel(cur.id);save();slog("Deleted letter "+rf+" ("+sj+")");
   // A letter vanishing from somebody else's list with no word about it is the worst kind of silence
   // in a tracking system, so the officer who was working on it is told. No lid: there is no letter
@@ -1532,12 +1577,12 @@ var DTW=[];["nDt","nDue","sDt","recAppr","recCom"].forEach(function(id){var el=$
     if(p.length>1){var t=p[1].split(":"),h=+t[0],ap=h>=12?"pm":"am";h=h%12||12;s.value=d[0]+"/"+d[1]+"/"+d[2]+", "+String(h).padStart(2,"0")+":"+t[1]+" "+ap}
     else{s.value=d[0]+"/"+d[1]+"/"+d[2]}}
   el.addEventListener("input",sync);el.addEventListener("change",sync);
-  el.addEventListener("click",function(){try{el.showPicker()}catch(e){}});
+  el.addEventListener("click",function(){if(el.readOnly)return;try{el.showPicker()}catch(e){}});
   DTW.push(sync);sync()});
 function dtSyncAll(){DTW.forEach(function(f){f()})}
 
 load();qLoad();
-function fillAdmins(){$("nAdm").innerHTML=ADMINS.filter(function(a){return !NORECV[a]}).map(function(a){return"<option>"+a+"</option>"}).join("")}
+function fillAdmins(){$("nAdm").innerHTML=assignableNames("").map(function(a){return"<option>"+a+"</option>"}).join("")}
 fillAdmins();
 $("sub").textContent=new Date().toLocaleDateString("en-GB",{weekday:"long"})+", "+fd(Date.now());
 render();
@@ -1951,7 +1996,7 @@ $("pwSave").onclick=function(){var o=$("pwOld").value,a=$("pwNew").value,b=$("pw
     return sha(a).then(function(nh){PW[USER.u]=nh;try{localStorage.setItem("lt_pw",JSON.stringify(PW))}catch(e){}$("pwOld").value=$("pwNew").value=$("pwNew2").value="";slog("Changed password");secNote(USER,"Your password was changed");pmsg("pwMsg","Password updated. Use it next time you sign in.",1)})})};
 
 function acc(u){var a=ACC[u];if(!a)a=ACC[u]={created:Date.now(),status:"Active",last:null,prev:null,tfa:null,sess:[],hist:[],sec:[],perms:{},prefs:{}};
-  var full=u=="admin1";PL.forEach(function(p){if(a.perms[p[0]]===undefined)a.perms[p[0]]=full||["letters","analytics","alerts","reports","sign"].indexOf(p[0])>-1});
+  var full=u=="admin1";PL.forEach(function(p){if(a.perms[p[0]]===undefined)a.perms[p[0]]=full||["letters","analytics","alerts","reports","sign","delete"].indexOf(p[0])>-1});
   var f=a.prefs;f.theme=f.theme||"auto";f.lang=f.lang||"en";f.tz=f.tz||"Asia/Colombo";f.scope=f.scope||"all";f.n=f.n||{};f.dash=f.dash||{};return a}
 function sa(){try{localStorage.setItem("lt_acc",JSON.stringify(ACC))}catch(e){}if(API){Q.dc.acc=1;qSave();pushSoon()}}
 function slog(t,by){var se={sid:Date.now()+"-"+Math.random().toString(36).slice(2,8),at:Date.now(),by:by||me(),t:t};SYS.push(se);if(SYS.length>500)SYS.shift();try{localStorage.setItem("lt_sys",JSON.stringify(SYS))}catch(e){}if(API){Q.sy.push(se);qSave();pushSoon()}}
@@ -2169,7 +2214,7 @@ function drawPerm(){var a=acc(USER.u),cu=can("users");
   $("umBox").hidden=!cu;
   umRegMode();
   var mu=memFilter(),mpg=memPage(memSort(mu));
-  $("umTbl").innerHTML='<thead><tr><th class="sk" data-mk="name">Account</th><th class="sk" data-mk="u">Username</th><th class="sk" data-mk="role">Role</th><th class="sk" data-mk="status">Status</th><th class="sk" data-mk="last">Last login</th><th>Alerts</th><th></th></tr></thead><tbody>'+mpg.rows.map(function(u){var x=acc(u.u),me2=u.u==USER.u,ad=/^admin[1-9][0-9]*$/.test(u.u),ro=isAdm(u.u),sup=!!USER&&USER.u=="admin1"&&!me2;return'<tr><td>'+esc(u.name)+'</td><td>'+(ad?u.u:u.u.toUpperCase())+'</td><td>'+(ro?'<span class="tag Created">Admin</span>':'<span class="tag Closed">Member</span>')+(x.pw_tmp?' <span class="tag In Review">Needs new password</span>':'')+'</td><td>'+tag(x.status)+'</td><td>'+(x.last?fmt(x.last):"Never")+"</td><td>"+alRowCell(u.u)+'</td><td style="white-space:nowrap">'+(me2?'':'<button class="btn ghost" data-ust="'+u.u+'" type="button">'+(x.status=="Active"?"Deactivate":"Activate")+'</button> ')+(sup?'<button class="btn ghost" data-urole="'+u.u+'" data-role="'+(ro?"member":"admin")+'" type="button" title="Administrator and member roles are changed by Admin 1 only">'+(ro?"Make member":"Make admin")+'</button> ':'')+'<button class="btn ghost" data-urp="'+u.u+'" type="button">Reset password</button>'+(sup?' <button class="btn ghost" data-uedit="'+u.u+'" type="button" title="Correct the display name, designation, phone, email, responsible-for, about and profile photo">Edit details</button>':'')+'</td></tr>'}).join("")+'</tbody>';
+  $("umTbl").innerHTML='<thead><tr><th class="sk" data-mk="name">Account</th><th class="sk" data-mk="u">Username</th><th class="sk" data-mk="role">Role</th><th class="sk" data-mk="status">Status</th><th class="sk" data-mk="last">Last login</th><th>Alerts</th><th></th></tr></thead><tbody>'+mpg.rows.map(function(u){var x=acc(u.u),me2=u.u==USER.u,ad=/^admin[1-9][0-9]*$/.test(u.u),ro=isAdm(u.u),sup=!!USER&&USER.u=="admin1"&&!me2;return'<tr><td>'+esc(u.name)+'</td><td>'+(ad?u.u:u.u.toUpperCase())+'</td><td>'+ (ro?'<span class="tag Created">Admin</span>':'<span class="tag Closed">Member</span>')+(x.pw_tmp?' <span class="tag In Review">Needs new password</span>':'')+'</td><td>'+tag(x.status)+'</td><td>'+ (x.last?fmt(x.last):"Never")+"</td><td>"+alRowCell(u.u)+'</td><td style="white-space:nowrap">'+(me2?'':'<button class="btn ghost" data-ust="'+u.u+'" type="button">'+(x.status=="Active"?"Deactivate":"Activate")+'</button> ')+(sup?'<button class="btn ghost" data-urole="'+u.u+'" data-role="'+(ro?"member":"admin")+'" type="button" title="Administrator and member roles are changed by Admin 1 only">'+(ro?"Make member":"Make admin")+'</button> ':'')+'<button class="btn ghost" data-urp="'+u.u+'" type="button">Reset password</button>'+(sup?' <button class="btn ghost" data-uedit="'+u.u+'" type="button" title="Correct the display name, designation, phone, email, responsible-for, about and profile photo">Edit details</button>':'')+'</td></tr>'}).join("")+'</tbody>';
   drawPager("umPager",mu.length,mpg,MS,"account");
   var uc=$("umCount");if(uc)uc.textContent=mu.length==USERS.length?USERS.length+" accounts":mu.length+" of "+USERS.length+" accounts";
   // Only a holder of the settings permission sees the defaults at all, so the alert section
