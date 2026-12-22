@@ -29,14 +29,37 @@ ok('the system entry time field is read-only', /id="nDue"[^>]*readonly/.test(src
 ok('new letters record a server-clock createdAt value', /createdAt:enteredAt/.test(src));
 ok('the new-letter save no longer accepts the displayed entry time as due data',
   /var sec=\$\("nSec"\)\.value,ty=\$\("nTy"\)\.value,enteredAt=Date\.now\(\),st=new Date\(\$\("nDt"\)\.value\|\|enteredAt\)\.getTime\(\),due=st\+LATE\*D/.test(src));
-ok('SP/PSC/01-04 stay registered but are excluded from assignment dropdowns',
-  /assignableNames/.test(src) && src.indexOf('sp\\/psc\\/0[1-4]') > -1 && !/deleteuser|Remove account/.test(src));
-
 function fragment(startAt, endAt, label) {
   const a = src.indexOf(startAt), b = src.indexOf(endAt, a);
   if (a < 0 || b < 0) { console.log('FATAL: could not find the ' + label + ' block in index.html'); process.exit(2); }
   return src.slice(a, b + endAt.length);
 }
+
+const RANGE_BLOCK_START = src.indexOf('var MEMBER_RANGES=');
+const RANGE_BLOCK_END = src.indexOf('\nfunction $(i)', RANGE_BLOCK_START);
+if (RANGE_BLOCK_START < 0 || RANGE_BLOCK_END < 0) { console.log('FATAL: could not find the member section mapping'); process.exit(2); }
+const RANGE_BLOCK = src.slice(RANGE_BLOCK_START, RANGE_BLOCK_END);
+const memberAssignment = new Function('ADMINS', 'NORECV', 'USERS', 'isAdm',
+  RANGE_BLOCK + '\nreturn { memberSection: memberSection, assignableNames: assignableNames };');
+const memberUsers = ['Admin 1', 'Admin 2', 'Admin 3'];
+for (let n = 1; n <= 45; n++) memberUsers.push({ u: 'sp/psc/' + String(n).padStart(2, '0'), name: 'SP/PSC/' + String(n).padStart(2, '0') });
+const memberNames = ['Admin 1', 'Admin 2', 'Admin 3'].concat(memberUsers.slice(3).map((u) => u.name));
+const memberMap = memberAssignment(memberNames, { 'Admin 1': 1 }, memberUsers.slice(3), (u) => /^admin[1-9]\d*$/i.test(u));
+const sectionStaff = (section) => memberMap.assignableNames('', section, false).filter((n) => /^SP\/PSC\//i.test(n));
+ok('institution assignment shows only SP/PSC/05-20 plus administrator accounts',
+  JSON.stringify(sectionStaff('ආයතන')) === JSON.stringify(Array.from({ length: 16 }, (_, i) => 'SP/PSC/' + String(i + 5).padStart(2, '0'))));
+ok('exam assignment shows only SP/PSC/31-34',
+  JSON.stringify(sectionStaff('විභාග')) === JSON.stringify(['SP/PSC/31', 'SP/PSC/32', 'SP/PSC/33', 'SP/PSC/34']));
+ok('accounts assignment shows only SP/PSC/26-28',
+  JSON.stringify(sectionStaff('ගිණුම්')) === JSON.stringify(['SP/PSC/26', 'SP/PSC/27', 'SP/PSC/28']));
+ok('administrator accounts remain assignable across every section, except Admin 1',
+  ['ආයතන', 'විභාග', 'ගිණුම්'].every((s) => {
+    const n = memberMap.assignableNames('', s, false);
+    return n.indexOf('Admin 2') > -1 && n.indexOf('Admin 3') > -1 && n.indexOf('Admin 1') < 0;
+  }));
+ok('the cleanup action is available to Admin 1 and preserves accounts until confirmed',
+  /id="memberCleanup"/.test(src) && /Permanently remove every SP\/PSC member account except 05-20, 26-28 and 31-34/.test(src)
+    && /action=cleanupmembers/.test(src));
 
 // ---- 1. the snapshot merge: whose outbox copy wins, and what is healed ---------
 const MERGE = fragment('  var srvOb=j.outbox||[];', '\n    if(go.length&&Date.now()-ORPHQ>12e4){ORPHQ=Date.now();Q.ob=1;qSave();pushSoon();\n      if(!ORPHLOGGED){ORPHLOGGED=1;slog(go.length+" notification(s) that were only on this PC were uploaded to the server")}}\n  }', 'outbox merge');

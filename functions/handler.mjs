@@ -17,6 +17,7 @@ const ID_RE = /^\d{12,15}(-[0-9a-z]{1,8})?$/i;
 // shown uppercased by the client. Staff IDs keep their slashes and dots.
 const U_RE = /^[a-z0-9][a-z0-9./_-]{1,39}$/;
 const ADMIN_RE = /^admin([1-9][0-9]*)$/;
+const RETAINED_MEMBER_RANGES = [[5, 20], [26, 28], [31, 34]];
 const PERM_DEFAULT = ["letters", "analytics", "alerts", "reports", "sign"];
 const PL = ["users", "letters", "analytics", "alerts", "reports", "settings", "backup", "sign", "delete"];
 // Account names bootstrapped into a brand-new database. No password material is
@@ -918,6 +919,43 @@ async function setstatus(body, request, supabase) {
   return json({ ok: true, acc });
 }
 
+async function cleanupmembers(request, supabase) {
+  const s = await sessionOf(request, supabase);
+  if (!s) return json({ error: "unauthorized" }, 401);
+  if (s.u !== "admin1") return json({ error: "forbidden" }, 403);
+  const users = await dbCall(supabase.from("users").select("u,name").order("u")) || [];
+  const acc = await loadAcc(supabase);
+  const remove = users.filter((row) => {
+    const u = String(row && row.u || "").toLowerCase();
+    const id = /^sp\/psc\/(\d+)$/i.exec(u);
+    if (!id || ADMIN_RE.test(u) || (acc[u] && acc[u].role === "admin")) return false;
+    const n = Number(id[1]);
+    return !RETAINED_MEMBER_RANGES.some(([from, to]) => n >= from && n <= to);
+  });
+  if (!remove.length) return json({ ok: true, removed: 0, removedUsers: [], users, acc });
+  const ids = remove.map((row) => String(row.u).toLowerCase());
+  await dbCall(supabase.from("sessions").delete().in("u", ids));
+  await dbCall(supabase.from("users").delete().in("u", ids));
+  ids.forEach((u) => { delete acc[u]; });
+  await saveAcc(supabase, acc, s.u);
+  const remainingNames = new Set(users.filter((row) => !ids.includes(String(row.u).toLowerCase())).map((row) => String(row.name || "")));
+  const removedNames = new Set(remove.map((row) => String(row.name || "")).filter((name) => name && !remainingNames.has(name)));
+  for (const key of ["prof", "em"]) {
+    const row = await dbCall(supabase.from("kv").select("key,doc").eq("key", key).maybeSingle());
+    if (!row || !row.doc || typeof row.doc !== "object" || Array.isArray(row.doc)) continue;
+    const doc = { ...row.doc };
+    let changed = false;
+    removedNames.forEach((name) => {
+      if (Object.prototype.hasOwnProperty.call(doc, name)) { delete doc[name]; changed = true; }
+    });
+    if (changed) await dbCall(supabase.from("kv").upsert({ key, doc, updated_at: iso(Date.now()), updated_by: s.u }));
+  }
+  const caller = await dbCall(supabase.from("users").select("name").eq("u", s.u).maybeSingle());
+  await appendSys(supabase, "Removed " + ids.length + " out-of-range SP/PSC member account(s)", (caller && caller.name) || s.u);
+  const remainingUsers = await dbCall(supabase.from("users").select("u,name").order("u"));
+  return json({ ok: true, removed: ids.length, removedUsers: remove.map((row) => ({ u: row.u, name: row.name })), users: remainingUsers, acc });
+}
+
 // Promote a member to Administrator, or move an administrator back to a member
 // account, without touching anyone's username or password.
 async function setrole(body, request, supabase) {
@@ -1107,6 +1145,7 @@ export async function handleApp({ request, supabase }) {
       case "resetpw": return await resetpw(body, request, supabase);
       case "newuser": return await newuser(body, request, supabase);
       case "setstatus": return await setstatus(body, request, supabase);
+      case "cleanupmembers": return await cleanupmembers(request, supabase);
       case "setrole": return await setrole(body, request, supabase);
       case "setname": return await setname(body, request, supabase);
       case "alertpref": return await alertpref(body, request, supabase);
